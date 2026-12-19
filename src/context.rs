@@ -42,18 +42,35 @@ fn validate(home: &Home, p: &Project) -> Result<()> {
     if let Some(b) = &p.brand {
         slug(b)?;
     }
+    check_root(home, &p.root)
+}
+
+pub(crate) fn check_root(home: &Home, root: &Path) -> Result<()> {
     ensure!(
-        p.root.is_absolute() && p.root.parent().is_some(),
+        root.is_absolute() && root.parent().is_some(),
         "invalid project root"
     );
     let user = home.0.canonicalize()?;
-    ensure!(
-        p.root != user
-            && ![".oxrelay", ".claude", ".codex", ".ssh", ".agents"]
+    let real = std::env::home_dir().and_then(|p| p.canonicalize().ok());
+    for base in std::iter::once(&user).chain(real.as_ref()) {
+        ensure!(!base.starts_with(root), "protected directory");
+        if let Ok(relative) = root.strip_prefix(base) {
+            let first = relative
                 .iter()
-                .any(|d| p.root.starts_with(user.join(d))),
-        "protected directory"
-    );
+                .next()
+                .context("protected directory")?
+                .to_string_lossy()
+                .to_ascii_lowercase();
+            ensure!(
+                !matches!(
+                    first.as_str(),
+                    ".oxrelay" | ".claude" | ".codex" | ".ssh" | ".agents"
+                ) && !first.starts_with(".claude-")
+                    && !first.starts_with(".codex-"),
+                "protected directory"
+            );
+        }
+    }
     Ok(())
 }
 
@@ -306,6 +323,16 @@ impl Store {
             resolved.starts_with(&self.project.root),
             "only reviewed Markdown inside this project can be imported"
         );
+        for part in resolved.strip_prefix(&self.project.root)?.iter() {
+            let name = part.to_string_lossy().to_ascii_lowercase();
+            ensure!(
+                !matches!(
+                    name.as_str(),
+                    ".git" | ".ssh" | ".agents" | ".claude" | ".codex" | ".oxrelay"
+                ),
+                "protected project path"
+            );
+        }
         read_note(&resolved)
     }
     fn handoffs(&self) -> PathBuf {

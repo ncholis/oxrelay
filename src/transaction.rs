@@ -66,10 +66,8 @@ fn project_state(home: &Home) -> Result<PathBuf> {
 fn destinations(home: &Home, profile: &str) -> Result<[PathBuf; 2]> {
     if profile == "project" {
         let cwd = std::env::current_dir()?;
-        ensure!(
-            cwd.canonicalize()? != home.0.canonicalize()? && cwd.parent().is_some(),
-            "choose a project directory"
-        );
+        check_path(&cwd)?;
+        crate::context::check_root(home, &cwd.canonicalize()?)?;
         Ok([cwd.join(".claude"), cwd.join(".agents")])
     } else {
         ensure!(

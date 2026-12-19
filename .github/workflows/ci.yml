@@ -16,27 +16,40 @@ jobs:
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable test --locked
       - run: cargo +stable build --release --locked
+      - name: Test the offline demo
+        shell: pwsh
+        run: ./examples/demo.ps1
       - name: Package native CLI
         shell: pwsh
-        run: |
-          $version = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
-          $hostTriple = ((rustc +stable -vV | Select-String '^host: ').Line -split ' ')[1]
-          $stem = "oxrelay-$version-$hostTriple"
-          New-Item -ItemType Directory -Path $stem,artifacts | Out-Null
-          Copy-Item -Path LICENSE,README.md,CHANGELOG.md,examples,assets -Destination $stem -Recurse
-          if ($IsWindows) {
-            Copy-Item target/release/oxrelay.exe $stem
-            $archive = "$stem.zip"
-            Compress-Archive -Path $stem -DestinationPath "artifacts/$archive"
-          } else {
-            Copy-Item target/release/oxrelay $stem
-            $archive = "$stem.tar.gz"
-            tar czf "artifacts/$archive" $stem
-          }
-          $checksum = (Get-FileHash "artifacts/$archive" -Algorithm SHA256).Hash.ToLower()
-          "$checksum  $archive" | Set-Content "artifacts/$archive.sha256" -Encoding ascii
+        run: ./scripts/package.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: oxrelay-${{ matrix.os }}
-          path: artifacts/
+          path: |
+            target/dist/*.zip
+            target/dist/*.tar.gz
+            target/dist/*.sha256
           if-no-files-found: error
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: oxrelay-*
+          merge-multiple: true
+          path: artifacts
+      - name: Check tag and publish verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cargo metadata --locked --format-version 1 --no-deps | jq -r '.packages[0].version')
+          test "$GITHUB_REF_NAME" = "v$version"
+          (cd artifacts && test "$(find . -name '*.sha256' | wc -l)" -eq 3 && sha256sum --check *.sha256)
+          gh release create "$GITHUB_REF_NAME" artifacts/* --verify-tag --generate-notes --title "oxrelay $GITHUB_REF_NAME"

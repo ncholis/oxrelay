@@ -8,7 +8,27 @@ Manage skills, agent roles and handoffs across Claude Code and Codex. Choose a p
 
 Extract the archive and open a terminal in its directory. On Windows run `.\oxrelay.exe --help`. On macOS and Linux run `./oxrelay --help`. Use an absolute executable path for MCP integration and keep that binary in place.
 
+## Start a personal project
+
+Run from the exact root of a trusted personal project. Put the executable on PATH or use its full path. Review each prompt before approving it.
+
+```sh
+oxrelay setup --profile personal --instructions --dry-run
+oxrelay setup --profile personal --instructions
+oxrelay project add . --profile personal --brand ox
+oxrelay run --profile personal --target claude
+oxrelay handoff capture --done "Added the CLI" --next "Check the release build"
+oxrelay run --profile personal --target codex
+oxrelay handoff resume
+```
+
+Setup creates the two personal directories. The optional instructions flag writes missing CLAUDE.md and AGENTS.md guides. Existing files stay unchanged. Omit the brand if this repository should have no shared brand notes. Keep sensitive text out of command arguments and shell history. For longer summaries use a reviewed file with `handoff create`.
+
+Run checks that the current project matches the profile, sets both provider homes and OXRELAY_HOME in the child environment, and adds the executable directory to the child's PATH. It clears common SSH agent variables and provider API keys for the child. Other environment variables, OS credentials, global skills and repository settings may still be visible. Review your environment before launching. Use a trusted PATH and native executables on Windows. Add `-- --version` to test a launch. Each provider may require a separate login. Running oxrelay does not reconfigure T3 Code or an existing session.
+
 ## Try it in a disposable directory
+
+For a complete offline demo with PowerShell 7, run `pwsh -File examples/demo.ps1` from an extracted archive or after building the release binary. The demo creates an isolated home, previews a two-provider install, records a handoff and rolls the install back. It prints the temporary directory at the end.
 
 Build from this checkout with stable Rust. The example below uses PowerShell and keeps both simulated providers inside the build directory.
 
@@ -49,9 +69,23 @@ oxrelay registry add github:anthropics/skills@main/skills/frontend-design --prof
 
 Even a dry run downloads a temporary shallow Git repository. The selected tree is limited to 512 regular files and 32 MiB after fetching. The initial repository transfer may be larger. No checkout, submodule initialization or skill installation scripts are run. Inspect the code before allowing an agent to use it. A registry entry records its resolved source and digest under `~/.oxrelay/catalog/PROFILE`.
 
+### Check and distribute updates
+
+New snapshots from GitHub branches, tags and HEAD retain the requested ref. A check contacts GitHub only for those entries. Local snapshots, full 40-character commit IDs and older receipts without a tracked ref stay pinned. Re-add an older snapshot to start tracking it.
+
+```sh
+oxrelay registry check --profile personal
+oxrelay registry update frontend-design --profile personal --dry-run
+oxrelay registry update frontend-design --profile personal
+oxrelay skill sync frontend-design --profile personal --target both --dry-run
+oxrelay skill sync frontend-design
+```
+
+Update replaces only the snapshot and archives its previous contents. Review the new snapshot before syncing. Sync installs missing copies and replaces differing copies of the same skill in one transaction. Select a profile and destination each time. There is no background updater.
+
 ## Terminal interface
 
-Run `oxrelay tui --profile personal` directly in an interactive terminal. Use Tab or the left and right arrows to switch between skills, agents, MCP, registry and memory. Use up and down or j and k to select a row, r to refresh and q to quit. In Registry, press i and choose 1 for Claude, 2 for Codex or 3 for both. Press y to apply or Esc to cancel. The Memory tab requires a registered working directory matching the selected profile.
+Run `oxrelay tui --profile personal` in an interactive terminal. Use Tab or the left and right arrows to switch between skills, agents, MCP, registry and memory. Use up and down or j and k to select a row, r to refresh and q to quit. In Registry, press i to install or s to sync and replace differing copies. Choose 1 for Claude, 2 for Codex or 3 for both. Press y to apply or Esc to cancel. The Memory tab requires a registered working directory matching the selected profile.
 
 ## Portable roles
 
@@ -168,6 +202,6 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-The integration tests use temporary directories. CI targets Windows, Linux and macOS.
+The integration tests use temporary directories. CI targets Windows, Linux and macOS. A matching version tag publishes native archives and SHA-256 checksums after all three jobs pass. See the [contributing guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
 
 [MIT license](LICENSE)

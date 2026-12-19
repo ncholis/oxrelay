@@ -332,3 +332,75 @@ fn sync_adds_and_updates_and_rolls_back_together() {
     assert!(!b.exists());
     assert_eq!(fs::read_to_string(a).unwrap(), body);
 }
+
+#[test]
+fn guides_and_launcher_are_personal_and_project_scoped() {
+    let s = Sandbox::new();
+    s.ok("setup --profile personal --instructions --dry-run");
+    let guide = s.home.join(".claude-personal/CLAUDE.md");
+    assert!(!guide.exists());
+    s.ok("setup --profile personal --instructions --yes");
+    assert!(
+        fs::read_to_string(&guide)
+            .unwrap()
+            .contains("privacy check")
+    );
+    fs::write(&guide, "custom").unwrap();
+    s.ok("setup --profile personal --instructions --yes");
+    assert_eq!(fs::read_to_string(guide).unwrap(), "custom");
+    assert!(s.home.join(".codex-personal/AGENTS.md").exists());
+    s.fail("project add ../.codex-personal --profile personal --yes");
+    assert!(
+        s.fail("run --profile personal --target claude -- --version")
+            .contains("unregistered")
+    );
+    s.register();
+    assert!(
+        s.fail("run --profile work --target codex -- --version")
+            .contains("different profile")
+    );
+    s.fail("run --profile personal --target both");
+}
+
+#[test]
+fn checkpoint_checks_content_before_preview() {
+    let s = Sandbox::new();
+    s.register();
+    assert!(s.ok("handoff resume").contains("No handoff"));
+    s.ok("handoff capture --done tests --next demo --dry-run");
+    assert!(s.ok("handoff list").is_empty());
+    assert!(
+        !s.fail("handoff capture --done token=private-value --next demo --yes")
+            .contains("private-value")
+    );
+    s.ok("handoff capture --done tests --next demo --yes");
+    let out = s.ok("handoff resume");
+    assert!(out.contains("tests") && out.contains("demo"));
+    fs::create_dir(s.repo.join(".ssh")).unwrap();
+    fs::write(s.repo.join(".ssh/info.md"), "private-value").unwrap();
+    assert!(
+        !s.fail("memory add note --file .ssh/info.md --yes")
+            .contains("private-value")
+    );
+}
+
+#[test]
+fn project_destination_cannot_point_inside_provider_home() {
+    let s = Sandbox::new();
+    let work = s.home.join(".claude/projects/sample");
+    fs::create_dir_all(&work).unwrap();
+    fs::write(
+        s.home.join("review.toml"),
+        include_str!("../examples/reviewer.toml"),
+    )
+    .unwrap();
+    let output = s
+        .cmd("agent add ../../../review.toml --profile project --target both --yes")
+        .current_dir(&work)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("protected directory"));
+    assert!(!work.join(".codex").exists());
+    assert!(!work.join(".claude").exists());
+}

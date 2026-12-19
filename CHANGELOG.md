@@ -1,5 +1,22 @@
 # Changes
 
+## 1.2.0
+
+- Launch Claude Code or Codex from a matching registered root with per-process personal homes. Setup can write missing profile guides.
+- Capture a short handoff from the terminal. Resume also works before the first handoff.
+- Exclude provider homes from project registration and reject imports from protected project folders.
+- Add an offline demo, native archive verification and a tag-triggered release workflow.
+
+## 1.1.0
+
+- Guide personal profile setup and preserve existing directories.
+- Check GitHub refs for updates, archive replaced snapshots and sync selected provider copies with one rollback ID.
+
+## 1.0.1
+
+- Reject cross-profile local sources for skill, registry and agent operations.
+- Allow exact MCP configuration removal after revoking a project. Context access remains disabled.
+
 ## 1.0.0
 
 The first packaged build consolidates the development milestones below. Versions 0.3 through 0.6 describe feature groups in this checkout and were not published separately.

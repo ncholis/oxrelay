@@ -157,6 +157,15 @@ impl Memory {
 
 #[derive(Subcommand)]
 pub enum Handoff {
+    /// Record a short reviewed checkpoint without a Markdown file
+    Capture {
+        #[arg(long)]
+        done: String,
+        #[arg(long)]
+        next: String,
+        #[command(flatten)]
+        flags: Flags,
+    },
     /// Append a reviewed project summary
     Create(Source),
     /// Print the latest summary or a specific ID
@@ -171,6 +180,19 @@ impl Handoff {
     pub fn run(self, home: &Home) -> Result<()> {
         let s = Store::open(home)?;
         match self {
+            Self::Capture { done, next, flags } => {
+                ensure!(
+                    !done.trim().is_empty() && !next.trim().is_empty(),
+                    "describe completed and remaining work"
+                );
+                let text = format!("## Completed\n\n{done}\n\n## Next\n\n{next}\n");
+                context::review(&text)?;
+                describe(&s.project);
+                println!("{text}");
+                if flags.approved()? {
+                    println!("Saved handoff {}", s.handoff(&text)?);
+                }
+            }
             Self::Create(source) => {
                 if let Some(text) = source.preview(&s, "project handoff")? {
                     println!("Saved handoff {}", s.handoff(&text)?)
@@ -183,7 +205,11 @@ impl Handoff {
                 }
             }
             Self::Resume => {
-                let mut out = format!("# Latest handoff\n\n{}\n", s.show(None)?);
+                let mut out = if s.history()?.is_empty() {
+                    "No handoff yet.\n".into()
+                } else {
+                    format!("# Latest handoff\n\n{}\n", s.show(None)?)
+                };
                 for scope in s.scopes() {
                     for id in s.ids(scope)? {
                         out.push_str(&format!(
