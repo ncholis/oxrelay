@@ -4,7 +4,7 @@ version = "1.2.0"
 repository = "https://github.com/ncholis/oxrelay"
 edition = "2024"
 description = "Manage skills, agent roles and local project context for Claude Code and Codex"
-include = ["src/**","tests/**","examples/**","assets/**","Cargo.toml","Cargo.lock","README.md","LICENSE","CHANGELOG.md","SECURITY.md","CONTRIBUTING.md"]
+include = ["src/**","tests/**","examples/**","assets/**","Cargo.toml","Cargo.lock","README.md","LICENSE","CHANGELOG.md","SECURITY.md","CONTRIBUTING.md","CODE_OF_CONDUCT.md","TRADEMARK.md","SUPPORT.md"]
 license = "MIT"
 readme = "README.md"
 

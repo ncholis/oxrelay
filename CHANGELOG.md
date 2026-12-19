@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- Include support, conduct and branding guidance with distributed archives and Rust packages.
+- Document personal setup, context boundaries and independent forks in the quick start.
+
 ## 1.2.0
 
 - Launch Claude Code or Codex from a matching registered root with per-process personal homes. Setup can write missing profile guides.

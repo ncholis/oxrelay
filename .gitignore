@@ -1,1 +1,15 @@
 /target
+graphify-out/
+.graphify/
+.oxrelay/
+.env
+.env.*
+!.env.example
+.mcp.json
+.codex/config.toml
+.claude/settings.local.json
+*.key
+*.pem
+*.p12
+.DS_Store
+Thumbs.db

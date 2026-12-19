@@ -2,7 +2,42 @@
 
 # oxrelay
 
-Manage skills, agent roles and handoffs across Claude Code and Codex. Choose a profile before installation, preview destinations and roll back a skill or agent by transaction ID. Local commands need no provider account. Public GitHub downloads require Git on PATH.
+[![CI](https://img.shields.io/github/actions/workflow/status/ncholis/oxrelay/ci.yml?branch=main&style=flat&label=CI)](https://github.com/ncholis/oxrelay/actions/workflows/ci.yml)
+[![Rust 2024](https://img.shields.io/badge/rust-2024_edition-F74C00?style=flat)](https://doc.rust-lang.org/edition-guide/rust-2024/)
+[![License MIT](https://img.shields.io/badge/license-MIT-E3A008?style=flat)](LICENSE)
+
+Switch between Claude Code and Codex without copying entire provider homes. Preview a skill installation, roll it back by transaction ID, or resume a task using notes you reviewed.
+
+[Quick start](#quick-start) · [Profiles](#profiles) · [Handoffs](#project-memory-and-handoffs) · [Security](SECURITY.md)
+
+## Quick start
+
+From a checkout with stable Rust, preview personal setup without writing provider settings.
+
+```sh
+cargo run --locked -- setup --profile personal --dry-run
+```
+
+Local commands need no provider account. Public GitHub downloads require Git on PATH. Profiles select directories and do not isolate OS permissions.
+
+## How it works
+
+Both clients can request reviewed context from the same registered project root. An unregistered root or a work profile cannot use shared memory. Skill installation is a separate operation with a destination prompt.
+
+```mermaid
+flowchart TD
+    A[Claude Code] --> C{Registered personal root?}
+    B[Codex] --> C
+    C -->|Yes| D[Reviewed notes and handoffs]
+    C -->|No| E[Access denied]
+```
+
+| Goal | Command |
+| --- | --- |
+| Check the current project | `oxrelay privacy check` |
+| Preview a skill | `oxrelay skill add examples/review-notes --dry-run` |
+| Find a rollback ID | `oxrelay history` |
+| Resume a task | `oxrelay handoff resume` |
 
 ## Using a release archive
 
@@ -204,4 +239,18 @@ cargo test --locked
 
 The integration tests use temporary directories. CI targets Windows, Linux and macOS. A matching version tag publishes native archives and SHA-256 checksums after all three jobs pass. See the [contributing guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
 
-[MIT license](LICENSE)
+## Contributing
+
+Read the [contribution guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md). Thanks to everyone who [contributes to oxrelay](https://github.com/ncholis/oxrelay/graphs/contributors).
+
+## Support
+
+[Get help](SUPPORT.md) or support maintenance through [Ko-fi](https://ko-fi.com/ncholis) or [Saweria](https://saweria.co/ncholis).
+
+## License
+
+The software is available under the [MIT license](LICENSE).
+
+## Trademarks and forks
+
+Forks and commercial use are welcome. Give independent builds a distinct identity and clearly identify their maintainer. See the [branding policy](TRADEMARK.md).
