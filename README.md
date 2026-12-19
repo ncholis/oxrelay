@@ -20,6 +20,8 @@ cargo run --locked -- setup --profile personal --dry-run
 
 Local commands need no provider account. Public GitHub downloads require Git on PATH. Profiles select directories and do not isolate OS permissions.
 
+![Terminal demo of a personal handoff and a privacy audit](assets/demo.gif)
+
 ## How it works
 
 Both clients can request reviewed context from the same registered project root. An unregistered root or a work profile cannot use shared memory. Skill installation is a separate operation with a destination prompt.
@@ -228,6 +230,34 @@ Changes use same-filesystem renames. Keep the state directory and targets on the
 Only install reviewed skill directories. oxrelay rejects symlinks, Windows reparse points, special files and several common credential filenames. This is not a secret scanner. Other files, including hidden files and scripts, are copied. oxrelay never executes skill scripts during installation. Agents may execute them later.
 
 Profiles organize files. They do not restrict OS access to workplace credentials or prevent providers from discovering global skills. Use a separate OS account or VM for stronger separation.
+
+## Repository management
+
+Run these commands from the exact registered Git root. The source of a sync must also be registered under the same profile. The community repository can stay private. Review each template before copying it into a public repository.
+
+```sh
+oxrelay repo init --dry-run
+oxrelay repo audit
+oxrelay repo sync --from ../community --dry-run
+oxrelay repo sync --from ../community
+oxrelay repo preflight
+oxrelay repo hook --dry-run
+```
+
+Init supplies missing README, changelog and ignore files. Audit reports local files only. Sync copies contribution, security, conduct, PR and issue templates. Add `--funding` for support and funding files. By default existing files stay intact. With `--replace`, a differing file must match a clean, committed version. Use Git to review and restore any replacement. Each file is written separately, so review the working tree after interruptions.
+
+Preflight checks tracked paths for common private filenames and checks Git diffs for whitespace errors. Hook installs a local pre-push check, including filenames in outgoing history. It requires oxrelay on PATH, the same registered home, and the default hooks directory. It refuses existing hooks. Remove the generated pre-push file to uninstall it. Review content for secrets separately.
+
+## Separate Codex logins
+
+The default launch uses the profile's ordinary Codex home. Run the following commands to authenticate another account and use it for a session.
+
+```sh
+oxrelay run --profile personal --target codex --account second -- login
+oxrelay run --profile personal --target codex --account second
+```
+
+The named home lives in `accounts/second` under the personal Codex directory. It starts with separate settings and skills. Account switching is explicit. oxrelay never copies credentials or changes a running provider. Both sessions can request the same registered project notes. OS credential stores and inherited settings can still affect authentication.
 
 ## Development
 

@@ -36,6 +36,9 @@ enum Command {
         profile: String,
         #[arg(long, value_enum)]
         target: launcher::Provider,
+        /// Use a separately authenticated Codex home within the personal profile
+        #[arg(long)]
+        account: Option<String>,
         #[arg(last = true)]
         args: Vec<std::ffi::OsString>,
     },
@@ -53,6 +56,9 @@ enum Command {
     /// Store reviewed snapshots for offline installation
     #[command(subcommand)]
     Registry(Registry),
+    /// Apply community templates and check a registered repository
+    #[command(subcommand)]
+    Repo(repo::Repo),
     /// Register an exact project root for shared context
     #[command(subcommand)]
     Project(context_cli::Project),
@@ -426,6 +432,7 @@ fn list(home: &Home, profile: Option<String>, doctor: bool) -> Result<()> {
 mod context_cli;
 mod launcher;
 mod providers;
+mod repo;
 mod server;
 mod ui;
 fn main() -> Result<()> {
@@ -446,12 +453,14 @@ fn main() -> Result<()> {
         Command::Run {
             profile,
             target,
+            account,
             args,
-        } => launcher::run(&home, &profile, target, args)?,
+        } => launcher::run(&home, &profile, target, account, args)?,
         Command::Tui { profile } => ui::run(&home, &profile)?,
         Command::Agent(cmd) => cmd.run(&home)?,
         Command::Mcp(cmd) => cmd.run(&home)?,
         Command::Registry(cmd) => cmd.run(&home)?,
+        Command::Repo(cmd) => cmd.run(&home)?,
         Command::Project(cmd) => cmd.run(&home)?,
         Command::Memory(cmd) => cmd.run(&home)?,
         Command::Handoff(cmd) => cmd.run(&home)?,

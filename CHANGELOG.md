@@ -1,6 +1,10 @@
 # Changes
 
-## Unreleased
+## 1.3.0
+
+- Initialize repository documents, audit local policies and sync community templates from another registered root.
+- Check sensitive paths before publishing with an optional pre-push hook.
+- Select a separate Codex account directory per invocation without moving credentials.
 
 - Include support, conduct and branding guidance with distributed archives and Rust packages.
 - Document personal setup, context boundaries and independent forks in the quick start.

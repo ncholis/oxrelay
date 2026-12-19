@@ -255,7 +255,8 @@ impl Privacy {
                     issues += 1
                 }
             }
-            println!("Checked {count} documents.");
+            let noun = if count == 1 { "document" } else { "documents" };
+            println!("Checked {count} {noun}.");
             ensure!(issues == 0, "{issues} privacy finding(s)");
         }
         Ok(())

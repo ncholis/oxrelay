@@ -9,11 +9,26 @@ pub enum Provider {
 }
 
 // Never let the OS find a same-named executable in the current project first.
-fn command(home: &Home, profile: &str, target: Provider) -> Result<Command> {
-    let [claude, codex] = home.roots(profile)?;
+fn command(
+    home: &Home,
+    profile: &str,
+    target: Provider,
+    account: Option<String>,
+) -> Result<Command> {
+    let [claude, mut codex] = home.roots(profile)?;
     for root in [&claude, &codex] {
         check_path(root)?;
         ensure!(root.is_dir(), "run setup for this profile first");
+    }
+    if let Some(account) = account {
+        ensure!(
+            matches!(target, Provider::Codex),
+            "--account is only available for Codex"
+        );
+        oxrelay::slug(&account)?;
+        codex = codex.join("accounts").join(account);
+        check_path(&codex)?;
+        std::fs::create_dir_all(&codex)?;
     }
     let name = match target {
         Provider::Claude => "claude",
@@ -52,19 +67,29 @@ fn command(home: &Home, profile: &str, target: Provider) -> Result<Command> {
         "OPENAI_API_KEY",
         "OPENAI_BASE_URL",
         "CODEX_API_KEY",
+        "CODEX_ACCESS_TOKEN",
+        "CODEX_AUTH_TOKEN",
     ] {
         cmd.env_remove(key);
     }
     Ok(cmd)
 }
 
-pub fn run(home: &Home, profile: &str, target: Provider, args: Vec<OsString>) -> Result<()> {
+pub fn run(
+    home: &Home,
+    profile: &str,
+    target: Provider,
+    account: Option<String>,
+    args: Vec<OsString>,
+) -> Result<()> {
     let project = Store::open(home)?.project;
     ensure!(
         project.profile == profile,
         "project belongs to a different profile"
     );
-    let status = command(home, profile, target)?.args(args).status()?;
+    let status = command(home, profile, target, account)?
+        .args(args)
+        .status()?;
     if !status.success() {
         std::process::exit(status.code().unwrap_or(1));
     }
