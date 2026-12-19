@@ -66,6 +66,37 @@ pub fn save_new(path: &Path, value: &impl Serialize) -> Result<()> {
 #[derive(Clone, Debug)]
 pub struct Home(pub PathBuf);
 impl Home {
+    /// Classify by canonical provider home, including homes not registered yet.
+    /// Local paths must not bypass the profile boundary of registry:NAME.
+    pub fn source_path(&self, profile: &str, input: &Path) -> Result<PathBuf> {
+        check_path(&std::path::absolute(input)?)?;
+        let source = input.canonicalize()?;
+        let home = self.0.canonicalize()?;
+        let real = std::env::home_dir().and_then(|p| p.canonicalize().ok());
+        for base in std::iter::once(&home).chain(real.as_ref().filter(|p| *p != &home)) {
+            let Ok(rel) = source.strip_prefix(base) else {
+                continue;
+            };
+            let mut parts = rel.iter().map(|s| s.to_string_lossy().to_ascii_lowercase());
+            let first = parts.next().unwrap_or_default();
+            let owner = match first.as_str() {
+                ".claude" | ".codex" => Some("work".to_owned()),
+                ".oxrelay" if parts.next().as_deref() == Some("catalog") => parts.next(),
+                ".oxrelay" | ".ssh" | ".agents" | "" => bail!("protected source directory"),
+                _ => first
+                    .strip_prefix(".claude-")
+                    .or_else(|| first.strip_prefix(".codex-"))
+                    .map(str::to_owned),
+            };
+            if let Some(owner) = owner {
+                ensure!(
+                    base == &home && owner == profile && profile != "project",
+                    "cross-profile source refused"
+                );
+            }
+        }
+        Ok(source)
+    }
     pub fn state(&self) -> PathBuf {
         self.0.join(".oxrelay")
     }

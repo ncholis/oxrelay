@@ -159,8 +159,7 @@ impl Plan {
         let update = matches!(op, Operation::Update(_));
         let (name, source, after) = match op {
             Operation::Add(p) | Operation::Update(p) => {
-                check_path(&p)?;
-                let p = p.canonicalize()?;
+                let p = home.source_path(&profile, &p)?;
                 let name = skill_name(&p)?;
                 let hash = tree(&p, None)?;
                 (name, Some(p), Some(hash))

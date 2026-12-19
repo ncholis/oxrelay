@@ -79,7 +79,7 @@ pub fn agents(home: &Home, profile: &str) -> Result<Vec<String>> {
 impl Agent {
     pub fn run(self, home: &Home) -> Result<()> {
         let update = matches!(self, Self::Update { .. });
-        let (options, name, docs) = match self {
+        let (options, name, source) = match self {
             Self::List { profile } => {
                 for row in agents(home, &profile)? {
                     println!("{row}")
@@ -88,37 +88,42 @@ impl Agent {
             }
             Self::Remove { name, options } => (options, name, None),
             Self::Add { source, options } | Self::Update { source, options } => {
-                check_path(&source)?;
-                ensure!(
-                    source.is_file() && source.metadata()?.len() <= 262144,
-                    "expected a role file up to 256 KiB"
-                );
-                let raw = fs::read_to_string(source)?;
-                context::review(&raw)?;
-                let Role {
-                    name,
-                    description,
-                    instructions,
-                } = toml::from_str(&raw)
-                    .ok()
-                    .context("invalid role TOML, expected name, description and instructions")?;
-                oxrelay::slug(&name)?;
-                context::review(&description)?;
-                context::review(&instructions)?;
-                let claude = format!(
-                    "---\nname: {name}\ndescription: {}\n---\n\n{}\n",
-                    serde_json::to_string(&description)?,
-                    instructions.trim()
-                );
-                let codex = toml::to_string(&Codex {
-                    name: &name,
-                    description: &description,
-                    developer_instructions: &instructions,
-                })?;
-                (options, name, Some([claude, codex]))
+                (options, String::new(), Some(source))
             }
         };
         let (profile, indices) = choose(home, &options)?;
+        let (name, docs) = if let Some(source) = source {
+            let source = home.source_path(&profile, &source)?;
+            ensure!(
+                source.is_file() && source.metadata()?.len() <= 262144,
+                "expected a role file up to 256 KiB"
+            );
+            let raw = fs::read_to_string(source)?;
+            context::review(&raw)?;
+            let Role {
+                name,
+                description,
+                instructions,
+            } = toml::from_str(&raw)
+                .ok()
+                .context("invalid role TOML, expected name, description and instructions")?;
+            oxrelay::slug(&name)?;
+            context::review(&description)?;
+            context::review(&instructions)?;
+            let claude = format!(
+                "---\nname: {name}\ndescription: {}\n---\n\n{}\n",
+                serde_json::to_string(&description)?,
+                instructions.trim()
+            );
+            let codex = toml::to_string(&Codex {
+                name: &name,
+                description: &description,
+                developer_instructions: &instructions,
+            })?;
+            (name, Some([claude, codex]))
+        } else {
+            (name, None)
+        };
         let project = profile == "project";
         let plan = Plan::agent(home, profile, indices, name, docs, update)?;
         execute(plan, project, &options.flags)
@@ -208,7 +213,6 @@ pub fn servers(home: &Home, profile: &str) -> Result<Vec<String>> {
     Ok(rows)
 }
 fn config(home: &Home, target: Target) -> Result<(PathBuf, String)> {
-    Store::open(home)?;
     let exe = std::env::current_exe()?;
     let root = std::env::current_dir()?;
     let args = json!(["--home", home.0, "mcp", "serve", "--project", root]);
@@ -241,8 +245,14 @@ impl Mcp {
                 }
                 super::server::serve(home)?;
             }
-            Self::Config { target } => println!("{}", config(home, target)?.1),
+            Self::Config { target } => {
+                Store::open(home)?;
+                println!("{}", config(home, target)?.1)
+            }
             Self::Connect { target, flags } | Self::Disconnect { target, flags } => {
+                if !remove {
+                    Store::open(home)?;
+                }
                 let (path, body) = config(home, target)?;
                 check_path(&path)?;
                 if remove {
@@ -267,6 +277,7 @@ impl Mcp {
                         ensure!(fs::read_to_string(&path)? == body, "configuration changed");
                         fs::remove_file(path)?;
                     } else {
+                        Store::open(home)?;
                         use std::io::Write;
                         let dir = path.parent().unwrap();
                         fs::create_dir_all(dir)?;

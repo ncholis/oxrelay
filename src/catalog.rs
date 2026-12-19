@@ -89,9 +89,8 @@ impl Source {
             !text.contains("://"),
             "expected a local folder or github:OWNER/REPO@REF/path"
         );
-        check_path(input)?;
         Ok(Self {
-            dir: input.canonicalize()?,
+            dir: home.source_path(profile, input)?,
             origin: "local".into(),
             _temp: None,
         })
@@ -104,6 +103,7 @@ impl Source {
     }
     pub fn save(&self, home: &Home, profile: &str, name: String, digest: String) -> Result<()> {
         slug(&name)?;
+        home.source_path(profile, &self.dir)?;
         let dir = catalog(home, profile)?;
         let dest = dir.join(&name);
         check_path(&dest)?;

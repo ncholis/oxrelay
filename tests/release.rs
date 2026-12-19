@@ -236,3 +236,54 @@ fn stdio_round_trip_and_revocation() {
     drop(stdin);
     assert!(child.wait().unwrap().success());
 }
+
+#[test]
+fn local_paths_do_not_bypass_profile_scope() {
+    let s = Sandbox::new();
+    s.ok("profile create work");
+    let src = s.home.join(".claude/skills/demo");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        src.join("SKILL.md"),
+        include_str!("../examples/review-notes/SKILL.md"),
+    )
+    .unwrap();
+    fs::write(
+        src.join("role.toml"),
+        include_str!("../examples/reviewer.toml"),
+    )
+    .unwrap();
+    for args in [
+        "skill add ../.claude/skills/demo --profile personal --target both --yes",
+        "agent add ../.claude/skills/demo/role.toml --profile personal --target codex --yes",
+        "registry add ../.claude/skills/demo --profile personal --yes",
+        "skill add ../.claude/skills/demo --profile project --target codex --yes",
+    ] {
+        assert!(s.fail(args).contains("cross-profile"));
+    }
+    s.ok("registry add ../.claude/skills/demo --profile work --yes");
+    assert!(s.fail("skill add ../.oxrelay/catalog/work/review-notes/skill --profile personal --target both --yes").contains("cross-profile"));
+    assert!(!s.home.join(".codex-personal").exists());
+    assert!(!s.home.join(".claude-personal").exists());
+}
+
+#[test]
+fn revoked_project_can_only_disconnect_unchanged_configs() {
+    let s = Sandbox::new();
+    s.register();
+    for provider in ["claude", "codex"] {
+        s.ok(&format!("mcp connect --target {provider} --yes"));
+    }
+    s.ok("project remove --yes");
+    s.fail("mcp serve");
+    s.fail("mcp config --target claude");
+    s.ok("mcp disconnect --target claude --dry-run");
+    assert!(s.repo.join(".mcp.json").exists());
+    s.ok("mcp disconnect --target claude --yes");
+    assert!(!s.repo.join(".mcp.json").exists());
+    s.fail("mcp connect --target claude --yes");
+    let path = s.repo.join(".codex/config.toml");
+    fs::write(&path, "# manual edit").unwrap();
+    s.fail("mcp disconnect --target codex --yes");
+    assert_eq!(fs::read_to_string(path).unwrap(), "# manual edit");
+}
