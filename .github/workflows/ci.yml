@@ -1,0 +1,42 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update
+      - run: rustup component add rustfmt clippy --toolchain stable
+      - run: cargo +stable fmt --check
+      - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - run: cargo +stable test --locked
+      - run: cargo +stable build --release --locked
+      - name: Package native CLI
+        shell: pwsh
+        run: |
+          $version = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          $hostTriple = ((rustc +stable -vV | Select-String '^host: ').Line -split ' ')[1]
+          $stem = "oxrelay-$version-$hostTriple"
+          New-Item -ItemType Directory -Path $stem,artifacts | Out-Null
+          Copy-Item -Path LICENSE,README.md,CHANGELOG.md,examples,assets -Destination $stem -Recurse
+          if ($IsWindows) {
+            Copy-Item target/release/oxrelay.exe $stem
+            $archive = "$stem.zip"
+            Compress-Archive -Path $stem -DestinationPath "artifacts/$archive"
+          } else {
+            Copy-Item target/release/oxrelay $stem
+            $archive = "$stem.tar.gz"
+            tar czf "artifacts/$archive" $stem
+          }
+          $checksum = (Get-FileHash "artifacts/$archive" -Algorithm SHA256).Hash.ToLower()
+          "$checksum  $archive" | Set-Content "artifacts/$archive.sha256" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oxrelay-${{ matrix.os }}
+          path: artifacts/
+          if-no-files-found: error

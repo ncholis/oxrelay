@@ -1,0 +1,238 @@
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Write},
+    path::PathBuf,
+    process::{Command, Stdio},
+};
+struct Sandbox {
+    _tmp: tempfile::TempDir,
+    home: PathBuf,
+    repo: PathBuf,
+}
+impl Sandbox {
+    fn new() -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().canonicalize().unwrap();
+        let repo = home.join("my project");
+        fs::create_dir(&repo).unwrap();
+        let s = Self {
+            _tmp: tmp,
+            home,
+            repo,
+        };
+        s.ok("profile create personal");
+        s
+    }
+    fn cmd(&self, args: &str) -> Command {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_oxrelay"));
+        cmd.current_dir(&self.repo)
+            .arg("--home")
+            .arg(&self.home)
+            .args(args.split_whitespace())
+            .stdin(Stdio::null());
+        cmd
+    }
+    fn run(&self, args: &str, ok: bool) -> String {
+        let o = self.cmd(args).output().unwrap();
+        let msg = format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        );
+        assert_eq!(o.status.success(), ok, "{args}: {msg}");
+        msg
+    }
+    fn ok(&self, args: &str) -> String {
+        self.run(args, true)
+    }
+    fn fail(&self, args: &str) -> String {
+        self.run(args, false)
+    }
+    fn register(&self) {
+        self.ok("project add --profile personal --yes");
+    }
+}
+fn id(s: &str) -> &str {
+    s.split_whitespace().find(|x| x.starts_with("tx-")).unwrap()
+}
+
+#[test]
+fn offline_registry_validates_hash_and_respects_profiles() {
+    let s = Sandbox::new();
+    let skill = s.repo.join("sample");
+    fs::create_dir(&skill).unwrap();
+    fs::write(
+        skill.join("SKILL.md"),
+        include_str!("../examples/review-notes/SKILL.md"),
+    )
+    .unwrap();
+    s.ok("registry add sample --profile personal --dry-run");
+    assert!(!s.home.join(".oxrelay/catalog").exists());
+    s.ok("registry add sample --profile personal --yes");
+    s.ok("profile create work");
+    s.fail("skill add registry:review-notes --profile work --target both --yes");
+    assert!(!s.home.join(".claude").exists());
+    s.fail("skill add registry:review-notes --yes");
+    let result = s.ok("skill add registry:review-notes --profile personal --target both --yes");
+    assert!(
+        s.home
+            .join(".claude-personal/skills/review-notes/SKILL.md")
+            .is_file()
+    );
+    s.ok(&format!("rollback {} --yes", id(&result)));
+    fs::write(
+        s.home
+            .join(".oxrelay/catalog/personal/review-notes/skill/extra"),
+        "change",
+    )
+    .unwrap();
+    assert!(s.ok("registry list --profile personal").contains("changed"));
+    s.fail("skill add registry:review-notes --profile personal --target claude --yes");
+    s.ok("registry remove review-notes --profile personal --yes");
+    assert!(s.ok("registry list --profile personal").is_empty());
+}
+#[test]
+fn invalid_remote_specs_never_install() {
+    let s = Sandbox::new();
+    for src in [
+        "github:owner/repo@-flag",
+        "github:org/repo@main/../unsafe",
+        "https://evil.example/skill",
+        "github:me/repo@main/a:b",
+    ] {
+        s.fail(&format!(
+            "skill add {src} --profile personal --target both --yes"
+        ));
+    }
+    assert!(!s.home.join(".codex-personal").exists());
+}
+#[test]
+fn agent_update_and_rollback_preserve_both_native_formats() {
+    let s = Sandbox::new();
+    let role = s.repo.join("review.toml");
+    let input = include_str!("../examples/reviewer.toml");
+    fs::write(&role, input).unwrap();
+    s.ok("agent add review.toml --profile project --target both --yes");
+    let claude = s.repo.join(".claude/agents/reviewer.md");
+    let codex = s.repo.join(".codex/agents/reviewer.toml");
+    let old = fs::read_to_string(&claude).unwrap();
+    assert!(old.contains("name: reviewer"));
+    let config = toml::from_str::<toml::Table>(&fs::read_to_string(&codex).unwrap()).unwrap();
+    assert!(
+        config["developer_instructions"]
+            .as_str()
+            .unwrap()
+            .contains("Inspect")
+    );
+    assert!(
+        s.ok("agent list --profile project")
+            .contains("reviewer.toml")
+    );
+    fs::write(role, input.replace("Inspect", "Check")).unwrap();
+    s.fail("agent add review.toml --profile project --target both --yes");
+    let update = s.ok("agent update review.toml --profile project --target both --yes");
+    s.ok(&format!("rollback {} --project --yes", id(&update)));
+    assert_eq!(old, fs::read_to_string(&claude).unwrap());
+    let remove = s.ok("agent remove reviewer --profile project --target both --yes");
+    assert!(!codex.exists() && !claude.exists());
+    s.ok(&format!("rollback {} --project --yes", id(&remove)));
+    assert!(codex.exists() && claude.exists());
+}
+#[test]
+fn mcp_inventory_never_prints_settings_or_clobbers_files() {
+    let s = Sandbox::new();
+    s.fail("mcp connect --target codex --yes");
+    s.register();
+    for target in ["claude", "codex"] {
+        s.ok(&format!("mcp connect --target {target} --yes"));
+        s.fail(&format!("mcp connect --target {target} --yes"));
+    }
+    let servers = s.ok("mcp list --profile project");
+    assert_eq!(servers.matches("oxrelay").count(), 2);
+    s.ok("mcp disconnect --target codex --yes");
+    fs::write(
+        s.repo.join(".mcp.json"),
+        r#"{"mcpServers":{"demo":{"command":"private-value"}}}"#,
+    )
+    .unwrap();
+    let out = s.ok("mcp list --profile project");
+    assert!(out.contains("demo") && !out.contains("private-value"));
+    s.fail("mcp disconnect --target claude --yes");
+    fs::write(s.repo.join(".mcp.json"), "secret-malformed").unwrap();
+    assert!(
+        !s.fail("mcp list --profile project")
+            .contains("secret-malformed")
+    );
+}
+#[test]
+fn stdio_round_trip_and_revocation() {
+    let s = Sandbox::new();
+    s.fail("mcp serve");
+    s.register();
+    fs::write(s.repo.join("note.md"), "Private fixture").unwrap();
+    s.ok("memory add info --file note.md --yes");
+    s.ok("handoff create --file note.md --yes");
+    let mut child = s
+        .cmd("mcp serve")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+    let mut rpc = |id: i32, method: &str, params: Value| {
+        writeln!(
+            stdin,
+            "{}",
+            json!({"id":id,"jsonrpc":"2.0","method":method,"params":params})
+        )
+        .unwrap();
+        if method == "initialize" {
+            writeln!(
+                stdin,
+                "{}",
+                json!({"jsonrpc":"2.0","method":"notifications/initialized"})
+            )
+            .unwrap();
+        }
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(reply["id"], id);
+        reply
+    };
+    assert_eq!(rpc(0, "tools/list", json!({}))["error"]["code"], -32002);
+    assert_eq!(
+        rpc(1, "initialize", json!({"protocolVersion":"2025-06-18"}))["result"]["protocolVersion"],
+        "2025-06-18"
+    );
+    assert_eq!(
+        rpc(2, "tools/list", json!({}))["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    let req = json!({"name":"oxrelay_read","arguments":{"id":"project/info"}});
+    assert_eq!(
+        rpc(3, "tools/call", req.clone())["result"]["content"][0]["text"],
+        "Private fixture"
+    );
+    assert_eq!(
+        rpc(4, "tools/call", json!({"name":"oxrelay_handoff"}))["result"]["isError"],
+        false
+    );
+    assert_eq!(
+        rpc(
+            5,
+            "tools/call",
+            json!({"name":"oxrelay_read","arguments":{"id":"project/../x"}})
+        )["result"]["isError"],
+        true
+    );
+    s.ok("project remove --yes");
+    assert_eq!(rpc(6, "tools/call", req)["result"]["isError"], true);
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
+}

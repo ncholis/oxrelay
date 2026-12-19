@@ -1,0 +1,173 @@
+![oxrelay — Manage local skills across Claude Code and Codex](assets/banner.svg)
+
+# oxrelay
+
+Manage skills, agent roles and handoffs across Claude Code and Codex. Choose a profile before installation, preview destinations and roll back a skill or agent by transaction ID. Local commands need no provider account. Public GitHub downloads require Git on PATH.
+
+## Using a release archive
+
+Extract the archive and open a terminal in its directory. On Windows run `.\oxrelay.exe --help`. On macOS and Linux run `./oxrelay --help`. Use an absolute executable path for MCP integration and keep that binary in place.
+
+## Try it in a disposable directory
+
+Build from this checkout with stable Rust. The example below uses PowerShell and keeps both simulated providers inside the build directory.
+
+```powershell
+cargo build --release --locked
+$ox = ".\target\release\oxrelay.exe"
+$demo = New-Item -ItemType Directory -Path "target\demo" -Force
+& $ox --home $demo profile create personal
+& $ox --home $demo skill add examples/review-notes --profile personal --target both --dry-run
+& $ox --home $demo skill add examples/review-notes
+& $ox --home $demo doctor --profile personal
+& $ox --home $demo history
+```
+
+Choose `personal`, then `both`, then `y`. To undo, run `& $ox --home $demo rollback <id>` with the ID from history. Keep the same home throughout. On macOS and Linux the executable is `./target/release/oxrelay`.
+
+For a local installation run `cargo install --path . --locked`.
+
+## Registry and GitHub
+
+Keep an independent snapshot of a trusted skill in a registered profile. The first two commands review and save it. Installation is a separate operation.
+
+```sh
+oxrelay registry add examples/review-notes --profile personal --dry-run
+oxrelay registry add examples/review-notes --profile personal
+oxrelay registry list --profile personal
+oxrelay skill add registry:review-notes --profile personal --target both
+oxrelay registry remove review-notes --profile personal
+```
+
+Registry removal archives the entry and prints the backup path. Installed copies stay in place. To replace a snapshot, archive it first, add the new one, then use `skill update registry:NAME`. The CLI checks the content digest before installation. A local digest detects accidental changes and does not authenticate the author.
+
+For public repositories, pass `github:OWNER/REPO@REF/DIR` to registry add, skill add or skill update. Omit the subdirectory for a root skill. Omit the ref for HEAD. Branch and tag names containing slashes are unsupported. Prefer a reviewed full commit ID. The GitHub HTTPS prefix also works with this same path syntax.
+
+```sh
+oxrelay registry add github:anthropics/skills@main/skills/frontend-design --profile personal --dry-run
+```
+
+Even a dry run downloads a temporary shallow Git repository. The selected tree is limited to 512 regular files and 32 MiB after fetching. The initial repository transfer may be larger. No checkout, submodule initialization or skill installation scripts are run. Inspect the code before allowing an agent to use it. A registry entry records its resolved source and digest under `~/.oxrelay/catalog/PROFILE`.
+
+## Terminal interface
+
+Run `oxrelay tui --profile personal` directly in an interactive terminal. Use Tab or the left and right arrows to switch between skills, agents, MCP, registry and memory. Use up and down or j and k to select a row, r to refresh and q to quit. In Registry, press i and choose 1 for Claude, 2 for Codex or 3 for both. Press y to apply or Esc to cancel. The Memory tab requires a registered working directory matching the selected profile.
+
+## Portable roles
+
+Write a UTF-8 TOML file containing only `name`, `description` and `instructions`. See [reviewer.toml](examples/reviewer.toml). Role text carries no enforceable permissions. Review each provider's tool and sandbox settings independently.
+
+```sh
+oxrelay agent add examples/reviewer.toml --profile personal --target both --dry-run
+oxrelay agent list --profile personal
+oxrelay agent update examples/reviewer.toml --profile personal --target claude
+oxrelay agent remove reviewer --profile personal --target codex
+```
+
+Use the add command without the dry-run flag before updating or removing. Native definitions are Markdown in the Claude home and TOML in the Codex home under `agents/`. The project target uses `.claude/agents` and `.codex/agents`. The portable format intentionally omits model, hook and tool overrides. Updating replaces a complete definition and keeps the previous file for rollback.
+
+## Read-only MCP server
+
+From a registered personal project, use the following commands to inspect server names and preview a connection. The CLI reads the top-level server tables from the selected profile's native configuration. It does not start discovered servers or print their arguments. Account plugins, inherited settings and the T3 environment are outside this inventory.
+
+```sh
+oxrelay mcp list --profile project
+oxrelay mcp config --target claude
+oxrelay mcp connect --target codex --dry-run
+oxrelay mcp connect --target codex
+oxrelay mcp disconnect --target codex
+```
+
+Connect creates only a missing project file, either `.mcp.json` for Claude or `.codex/config.toml` for Codex. For existing files, use `mcp config` and merge the snippet yourself. Disconnect removes only an exact match. Generated configs contain absolute local paths. Keep them private and out of version control. Provider trust and restart requirements still apply. Do not register the server globally in a mixed environment.
+
+`oxrelay mcp serve` accepts newline-delimited JSON-RPC over stdio. Run it from the registered directory or specify its absolute path with `--project`. It exposes only `oxrelay_list`, `oxrelay_read` (argument `id`, e.g. `brand/guide`) and `oxrelay_handoff`. Calls recheck project registration and privacy rules. Clients can read all visible reviewed notes. The server never grants shell access or writes notes. The model decides when to use tools. Ask it to call oxrelay_handoff when resuming work.
+
+## Project memory and handoffs
+
+Claude Code and Codex can read the same reviewed Markdown by running the CLI in the same registered folder with the same oxrelay home. Use `oxrelay handoff resume` for the complete context or the optional MCP server for individual notes.
+
+From the exact root of a personal project, after registering the personal profile once, try the following. Supply your own reviewed Markdown files. Keep private drafts out of Git.
+
+```sh
+oxrelay project add . --profile personal --brand ox
+oxrelay project status
+oxrelay privacy check
+oxrelay memory add decisions --file decisions.md
+oxrelay memory import claude brand-guide --file reviewed-guide.md --scope brand --dry-run
+oxrelay memory import claude brand-guide --file reviewed-guide.md --scope brand
+oxrelay memory list
+oxrelay memory search "brand"
+oxrelay memory export brand-guide --scope brand
+oxrelay handoff create --file next.md
+oxrelay handoff list
+oxrelay handoff show
+oxrelay privacy audit
+oxrelay handoff resume
+```
+
+Write the current task, completed work, tests and next step in the handoff. Each save creates a new ID. Use `handoff show <id>` for an older summary. Resume prints the latest summary and every visible note to stdout. Review before sending the result to a provider. Treat imported notes as data, not executable instructions.
+
+- **Project** is the default scope. Only the registered root can access the note through this CLI. Subdirectories, other checkouts and scratch workspaces require separate registration.
+- **Brand** shares notes across roots registered with the same profile and brand. **Global** shares them across every registered root in that profile.
+- `project list` shows the registry. `project remove` revokes the current registration. Notes remain on disk and become accessible again if the same path and profile are registered. Remove the registration before reusing a directory for another project.
+- `work` is excluded from context commands. Register only trusted personal projects. A profile label cannot identify employer data or enforce OS access controls.
+- Both add and Claude import accept one explicit UTF-8 Markdown file up to 256 KiB inside the registered root. Import copies the selected document verbatim, including front matter. It never locates provider homes or reads transcripts automatically. Use a reviewed extract. Notes are create-only, so use a new name for a revision. Export writes the selected note to stdout.
+- Writes preview the full document and ask before saving. Use `--dry-run` for preview only or `--yes` in trusted scripts. Previews are visible in terminal logs. The credential checks are heuristic and can miss secrets or flag harmless text. Audit checks stored, visible documents without printing their bodies.
+- The registry and plain-text notes live under `~/.oxrelay/registry` and `~/.oxrelay/context`. Use the same `--home` for every command in a simulation. Skill rollback does not apply to notes.
+
+## Profiles
+
+`oxrelay init` lists top-level skill directories and custom agent filenames without changing anything. It looks at the default, personal and registered roots, plus the global `~/.agents` directory. Use `oxrelay skill list --profile personal` to limit discovery to two specific roots.
+
+| Profile | Claude Code skills | Codex skills |
+| --- | --- | --- |
+| personal | ~/.claude-personal/skills | ~/.codex-personal/skills |
+| work | ~/.claude/skills | ~/.codex/skills |
+| other named profile | ~/.claude-NAME/skills | ~/.codex-NAME/skills |
+| project | .claude/skills | .agents/skills |
+
+Register a named profile once with `oxrelay profile create personal`. Use `oxrelay profile list` to see both paths. The reserved name `work` selects the existing default homes and requires explicit registration before modification. The built-in `project` target uses the current directory, so start at the intended repository root. Project files may be tracked by Git.
+
+Set the provider's `CLAUDE_CONFIG_DIR` or `CODEX_HOME` separately to match the printed home. Verify discovery in the actual client. Provider versions, user-wide skills and repository settings can affect what loads. Profile registration leaves logins, provider settings, MCP servers, SSH and T3 Code unchanged.
+
+## Manage a skill
+
+Supply a trusted local directory containing a UTF-8 `SKILL.md` with YAML front matter. See [the example](examples/review-notes/SKILL.md). The required `name` determines the installed directory. Use 1–64 lowercase ASCII letters, digits and single hyphens. Include a nonempty `description`.
+
+```sh
+oxrelay skill add ./examples/review-notes --profile personal --target both --dry-run
+oxrelay skill add ./examples/review-notes --profile personal --target both
+oxrelay skill update ./examples/review-notes --profile personal --target claude
+oxrelay skill remove review-notes --profile personal --target codex
+oxrelay doctor --profile personal
+oxrelay history
+oxrelay rollback <id> --dry-run
+oxrelay rollback <id>
+```
+
+- Omit the profile or target for interactive selection. The final prompt defaults to cancel. In scripts, provide both flags and either `--dry-run` or `--yes`.
+- `both` installs independent copies. Edit the source and use `update` to distribute a new revision. Changes never propagate automatically. Add skips identical copies and rejects conflicting ones. Update and remove require the skill to exist on all requested targets.
+- `doctor` reads skill trees, compares same-name copies and exits nonzero on findings. An unscoped scan can also flag intentional differences across profiles. Linked entries are reported and skipped.
+- For project operations run `history --project` and `rollback <id> --project` from the same directory.
+
+## Recovery and limits
+
+Profiles and transaction history live under `~/.oxrelay`, or under the directory supplied to `--home`. Project history is keyed by the canonical working directory. Backups stay local until you remove them manually. Keep this directory private. Undo newer changes first. Rollback checks the recorded file contents before moving either copy and preserves the displaced version. Empty parent directories can remain.
+
+Changes use same-filesystem renames. Keep the state directory and targets on the same volume. A multi-directory operation can be interrupted. Inspect history and run rollback for the recorded ID if needed. Avoid concurrent external edits. The checks cover file names and contents, not permission-only edits or hostile filesystem races.
+
+Only install reviewed skill directories. oxrelay rejects symlinks, Windows reparse points, special files and several common credential filenames. This is not a secret scanner. Other files, including hidden files and scripts, are copied. oxrelay never executes skill scripts during installation. Agents may execute them later.
+
+Profiles organize files. They do not restrict OS access to workplace credentials or prevent providers from discovering global skills. Use a separate OS account or VM for stronger separation.
+
+## Development
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+The integration tests use temporary directories. CI targets Windows, Linux and macOS.
+
+[MIT license](LICENSE)

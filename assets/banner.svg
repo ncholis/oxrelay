@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
+<title id="title">oxrelay</title>
+<desc id="desc">One local skill copied into two selected profiles. A third path stays disconnected.</desc>
+<defs>
+<pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#1A202C"/></pattern>
+<g id="mark" stroke="#687383"><path d="M-7 0H7M0 -7V7"/></g>
+<g id="module" fill="#11151D" stroke="#E6EDF3" stroke-width="2"><path d="M0 0H56L72 16V60H0Z"/><path d="M56 0V16H72M16 26H50M16 36H40"/></g>
+</defs>
+<path fill="#0B0E14" d="M0 0H1200V360H0Z"/><path fill="url(#grid)" d="M0 0H1200V360H0Z"/>
+<use href="#mark" x="24" y="24"/><use href="#mark" x="1176" y="24"/><use href="#mark" x="24" y="336"/><use href="#mark" x="1176" y="336"/>
+<g font-family="Inter,Arial,sans-serif">
+<text x="71" y="178" fill="#E6EDF3" font-size="94" font-weight="700" letter-spacing="-3">oxrelay</text>
+<text x="76" y="230" fill="#A0ABBA" font-size="23">Manage local skills across Claude Code and Codex.</text>
+</g>
+<g stroke="#E6EDF3" stroke-width="2" fill="none"><path d="M752 180H860V84H1000M860 180H1000"/><path stroke="#687383" stroke-dasharray="6 6" d="M860 216V276H1000"/></g>
+<use href="#module" x="680" y="150"/><use href="#module" x="1000" y="54"/><use href="#module" x="1000" y="150"/><use href="#module" x="1000" y="246" opacity=".42"/>
+<path fill="#F74C00" d="M844 164H876V196H844Z"/>
+<g fill="#A0ABBA" font-family="monospace" font-size="13"><text x="680" y="235">SKILL.md</text><text x="1088" y="90">CLAUDE</text><text x="1088" y="186">CODEX</text><text x="1088" y="282" fill="#687383">SKIP</text></g>
+</svg>

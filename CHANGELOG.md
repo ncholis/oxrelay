@@ -1,0 +1,21 @@
+# Changes
+
+## 1.0.0
+
+The first packaged build consolidates the development milestones below. Versions 0.3 through 0.6 describe feature groups in this checkout and were not published separately.
+
+- 0.3 adds per-profile snapshots, a public GitHub source and install-time content checks.
+- 0.4 adds portable role definitions, native agent rollback and an MCP inventory that omits configuration values.
+- 0.5 adds an interactive profile browser with destination selection and installation from the local registry.
+- 0.6 adds three read-only MCP tools and opt-in, project-specific configuration.
+- 1.0 adds regression tests, packaging and checks for Linux, macOS and Windows. The registry does not support private GitHub repositories. Profile boundaries do not provide OS isolation.
+
+Existing 0.2 project records and skill transaction journals remain readable. No automatic migration runs at startup. The history display now includes resource kind and source when available.
+
+## 0.2.0
+
+Project allowlist, scoped Markdown notes, handoff history and privacy checks.
+
+## 0.1.0
+
+Profile registration, local skill management, previews, history and rollback.

@@ -1,0 +1,353 @@
+use anyhow::{Context, Result, bail, ensure};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use oxrelay::{Home, Operation, Plan, inspect, rollback};
+use std::{
+    io::{self, IsTerminal, Write},
+    path::PathBuf,
+};
+
+#[derive(Parser)]
+#[command(
+    version,
+    about = "Manage local skills, project memory and handoffs for Claude Code and Codex"
+)]
+struct Cli {
+    /// Override the user directory for discovery, profiles and transaction history
+    #[arg(long, global = true)]
+    home: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Command,
+}
+#[derive(Subcommand)]
+enum Command {
+    /// Browse a profile and install reviewed registry entries
+    Tui {
+        #[arg(long)]
+        profile: String,
+    },
+    /// Manage portable agent roles for Claude Code and Codex
+    #[command(subcommand)]
+    Agent(providers::Agent),
+    /// Inventory servers and expose reviewed context over stdio
+    #[command(subcommand)]
+    Mcp(providers::Mcp),
+    /// Store reviewed snapshots for offline installation
+    #[command(subcommand)]
+    Registry(Registry),
+    /// Register an exact project root for shared context
+    #[command(subcommand)]
+    Project(context_cli::Project),
+    /// Manage reviewed Markdown notes for the current project
+    #[command(subcommand)]
+    Memory(context_cli::Memory),
+    /// Record or resume work in the current project
+    #[command(subcommand)]
+    Handoff(context_cli::Handoff),
+    /// Check project eligibility and audit stored context
+    #[command(subcommand)]
+    Privacy(context_cli::Privacy),
+    /// Discover existing roots without creating or changing them
+    Init,
+    /// Register or list provider home directories
+    #[command(subcommand)]
+    Profile(Profile),
+    /// Install skills from a folder, a profile registry or public GitHub
+    #[command(subcommand)]
+    Skill(Skill),
+    /// Report conflicting copies, malformed skills and links
+    Doctor {
+        #[arg(long)]
+        profile: Option<String>,
+    },
+    /// List recorded transactions, newest first
+    History {
+        #[arg(long)]
+        project: bool,
+    },
+    /// Restore a transaction by the ID printed on success
+    Rollback {
+        id: String,
+        #[arg(long)]
+        project: bool,
+        #[command(flatten)]
+        flags: Flags,
+    },
+}
+#[derive(Subcommand)]
+enum Profile {
+    Create { name: String },
+    List,
+}
+#[derive(Subcommand)]
+enum Skill {
+    /// List installed skills and custom agents
+    List {
+        #[arg(long)]
+        profile: Option<String>,
+    },
+    /// Install PATH, registry:NAME or github:OWNER/REPO@REF/DIR
+    Add {
+        source: PathBuf,
+        #[command(flatten)]
+        options: Options,
+    },
+    /// Replace an existing skill from any supported source
+    Update {
+        source: PathBuf,
+        #[command(flatten)]
+        options: Options,
+    },
+    /// Back up and remove an installed skill by name
+    Remove {
+        name: String,
+        #[command(flatten)]
+        options: Options,
+    },
+}
+#[derive(Clone, Copy, ValueEnum)]
+enum Target {
+    Claude,
+    Codex,
+    Both,
+}
+#[derive(Args)]
+struct Options {
+    /// Registered profile name, or "project" for this directory
+    #[arg(long)]
+    profile: Option<String>,
+    #[arg(long, value_enum)]
+    target: Option<Target>,
+    #[command(flatten)]
+    flags: Flags,
+}
+#[derive(Args)]
+struct Flags {
+    /// Preview without writing files
+    #[arg(long, conflicts_with = "yes")]
+    dry_run: bool,
+    /// Approve the displayed changes, requires an explicit destination
+    #[arg(long)]
+    yes: bool,
+}
+fn ask(prompt: &str) -> Result<String> {
+    ensure!(
+        io::stdin().is_terminal(),
+        "interactive terminal required, specify the destination and --dry-run or --yes"
+    );
+    print!("{prompt} ");
+    io::stdout().flush()?;
+    let mut line = String::new();
+    io::stdin().read_line(&mut line)?;
+    Ok(line.trim().to_owned())
+}
+impl Flags {
+    fn approved(&self) -> Result<bool> {
+        if self.dry_run {
+            println!("Dry run. No changes applied.");
+            return Ok(false);
+        }
+        Ok(self.yes
+            || matches!(
+                ask("Apply changes? [y/N]")?.to_ascii_lowercase().as_str(),
+                "yes" | "y"
+            ))
+    }
+}
+#[derive(Subcommand)]
+enum Registry {
+    List {
+        #[arg(long)]
+        profile: String,
+    },
+    Add {
+        source: PathBuf,
+        #[arg(long)]
+        profile: String,
+        #[command(flatten)]
+        flags: Flags,
+    },
+    Remove {
+        name: String,
+        #[arg(long)]
+        profile: String,
+        #[command(flatten)]
+        flags: Flags,
+    },
+}
+impl Registry {
+    fn run(self, home: &Home) -> Result<()> {
+        use oxrelay::catalog;
+        match self {
+            Self::List { profile } => {
+                for row in catalog::list(home, &profile)? {
+                    println!("{row}")
+                }
+            }
+            Self::Add {
+                source,
+                profile,
+                flags,
+            } => {
+                let item = catalog::Source::resolve(home, &profile, &source)?;
+                let (name, digest) = item.preview()?;
+                println!("Save snapshot in {profile} registry");
+                if flags.approved()? {
+                    item.save(home, &profile, name, digest)?;
+                }
+            }
+            Self::Remove {
+                name,
+                profile,
+                flags,
+            } => {
+                println!("Archive {name} from {profile} registry");
+                if flags.approved()? {
+                    println!(
+                        "Archived in {}",
+                        catalog::remove(home, &profile, &name)?.display()
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+}
+fn choose(home: &Home, opts: &Options) -> Result<(String, &'static [usize])> {
+    ensure!(
+        !opts.flags.yes || (opts.profile.is_some() && opts.target.is_some()),
+        "--yes requires --profile and --target"
+    );
+    let profile = match opts.profile.clone() {
+        Some(p) => p,
+        None => {
+            let mut names = home.names()?;
+            names.push("project".into());
+            ask(&format!("Choose profile [{}]", names.join(", ")))?
+        }
+    };
+    let target = match opts.target {
+        Some(t) => t,
+        None => match ask("Target [claude / codex / both]")?.as_str() {
+            "claude" => Target::Claude,
+            "codex" => Target::Codex,
+            "both" => Target::Both,
+            _ => bail!("invalid target"),
+        },
+    };
+    let indices: &[usize] = match target {
+        Target::Claude => &[0],
+        Target::Codex => &[1],
+        Target::Both => &[0, 1],
+    };
+    Ok((profile, indices))
+}
+fn change(home: &Home, opts: Options, op: Operation) -> Result<()> {
+    let (profile, indices) = choose(home, &opts)?;
+    let item;
+    let mut origin = None;
+    let op = match op {
+        Operation::Remove(n) => Operation::Remove(n),
+        Operation::Add(ref src) | Operation::Update(ref src) => {
+            item = oxrelay::catalog::Source::resolve(home, &profile, src)?;
+            println!("Origin {}", item.origin.escape_debug());
+            origin = Some(item.origin.clone());
+            if matches!(op, Operation::Add(_)) {
+                Operation::Add(item.dir.clone())
+            } else {
+                Operation::Update(item.dir.clone())
+            }
+        }
+    };
+    let project = profile == "project";
+    let plan = Plan::new(home, profile, indices, op)?.with_origin(origin);
+    execute(plan, project, &opts.flags)
+}
+fn execute(plan: Plan, project: bool, flags: &Flags) -> Result<()> {
+    if plan.preview() && flags.approved()? {
+        let id = plan.apply()?;
+        println!(
+            "Applied. Roll back with oxrelay rollback {id}{}",
+            if project { " --project" } else { "" }
+        );
+    }
+    Ok(())
+}
+fn list(home: &Home, profile: Option<String>, doctor: bool) -> Result<()> {
+    let mut roots = vec![];
+    match profile.as_deref() {
+        Some("project") => {
+            let cwd = std::env::current_dir()?;
+            roots.extend([cwd.join(".claude"), cwd.join(".agents")]);
+        }
+        Some(name) => roots.extend(home.roots(name)?),
+        None => {
+            let mut names = home.names()?;
+            names.extend(["work".into(), "personal".into()]);
+            names.sort();
+            names.dedup();
+            for name in names {
+                roots.extend(home.roots(&name)?)
+            }
+            roots.push(home.0.join(".agents"));
+        }
+    }
+    let n = inspect(&roots, doctor)?;
+    if doctor {
+        ensure!(n == 0, "{n} finding(s)");
+        println!("No findings in scanned directories.")
+    }
+    Ok(())
+}
+mod context_cli;
+mod providers;
+mod server;
+mod ui;
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+    let root = cli
+        .home
+        .or_else(std::env::home_dir)
+        .context("cannot determine home")?;
+    ensure!(root.is_dir(), "home must be an existing directory");
+    let home = Home(std::path::absolute(root)?);
+    match cli.command {
+        Command::Tui { profile } => ui::run(&home, &profile)?,
+        Command::Agent(cmd) => cmd.run(&home)?,
+        Command::Mcp(cmd) => cmd.run(&home)?,
+        Command::Registry(cmd) => cmd.run(&home)?,
+        Command::Project(cmd) => cmd.run(&home)?,
+        Command::Memory(cmd) => cmd.run(&home)?,
+        Command::Handoff(cmd) => cmd.run(&home)?,
+        Command::Privacy(cmd) => cmd.run(&home)?,
+        Command::History { project } => oxrelay::history(&home, project)?,
+        Command::Init => list(&home, None, false)?,
+        Command::Doctor { profile } => list(&home, profile, true)?,
+        Command::Profile(Profile::Create { name }) => {
+            home.register(&name)?;
+            println!("Registered {name}. Configure providers separately.");
+            for root in home.roots(&name)? {
+                println!("{}", root.display())
+            }
+        }
+        Command::Profile(Profile::List) => {
+            for name in home.names()? {
+                let [a, b] = home.roots(&name)?;
+                println!("{name}  {}  {}", a.display(), b.display())
+            }
+        }
+        Command::Skill(skill) => match skill {
+            Skill::List { profile } => list(&home, profile, false)?,
+            Skill::Add { source, options } => change(&home, options, Operation::Add(source))?,
+            Skill::Update { source, options } => change(&home, options, Operation::Update(source))?,
+            Skill::Remove { name, options } => change(&home, options, Operation::Remove(name))?,
+        },
+        Command::Rollback { id, project, flags } => {
+            rollback(&home, &id, project, false)?;
+            if flags.approved()? {
+                rollback(&home, &id, project, true)?;
+                println!("Rolled back {id}.");
+            }
+        }
+    }
+    Ok(())
+}
