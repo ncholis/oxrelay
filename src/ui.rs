@@ -114,6 +114,7 @@ pub fn run(home: &Home, profile: &str) -> Result<()> {
     let (mut tab, mut cursor) = (0usize, 0usize);
     let mut message = String::new();
     let mut choose = false;
+    let mut sync = false;
     let mut pending = None::<Plan>;
     let mut items = rows(home, profile, tab).unwrap_or_else(|e| vec![format!("! {e}")]);
     loop {
@@ -166,7 +167,7 @@ pub fn run(home: &Home, profile: &str) -> Result<()> {
             } else if choose {
                 "1 Claude    2 Codex    3 Both    Esc Cancel"
             } else {
-                "Tab Switch   ↑↓ Move   r Refresh   i Install from registry   q Quit"
+                "Tab Switch   ↑↓ Move   r Refresh   Registry: i Install / s Sync   q Quit"
             };
             line(&mut out, h - 1, w, DIM, help)?;
         }
@@ -213,14 +214,22 @@ pub fn run(home: &Home, profile: &str) -> Result<()> {
             let name = items[cursor].split_whitespace().next().unwrap_or_default();
             match catalog::Source::resolve(home, profile, Path::new(&format!("registry:{name}")))
                 .and_then(|s| {
-                    Ok(
-                        Plan::new(home, profile.into(), indices, Operation::Add(s.dir))?
-                            .with_origin(Some(s.origin)),
-                    )
+                    Ok(Plan::new(
+                        home,
+                        profile.into(),
+                        indices,
+                        if sync {
+                            Operation::Sync(s.dir)
+                        } else {
+                            Operation::Add(s.dir)
+                        },
+                    )?
+                    .with_origin(Some(s.origin)))
                 }) {
                 Ok(p) if !p.is_empty() => {
                     pending = Some(p);
-                    message = format!("Install to {label} / {profile}  {name}?");
+                    let action = if sync { "Sync (replace)" } else { "Install" };
+                    message = format!("{action} to {label} / {profile}  {name}?");
                 }
                 Ok(_) => message = "Already installed.".into(),
                 Err(e) => message = format!("! {e}"),
@@ -228,7 +237,8 @@ pub fn run(home: &Home, profile: &str) -> Result<()> {
             continue;
         }
         match key.code {
-            Char('i') if tab == 3 && !items.is_empty() && !items[cursor].starts_with('!') => {
+            Char('i' | 's') if tab == 3 && !items.is_empty() && !items[cursor].starts_with('!') => {
+                sync = key.code == Char('s');
                 choose = true;
                 message = "Choose destination".into();
                 continue;

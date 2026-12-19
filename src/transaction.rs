@@ -1,6 +1,7 @@
 use super::*;
 
 pub enum Operation {
+    Sync(PathBuf),
     Add(PathBuf),
     Update(PathBuf),
     Remove(String),
@@ -39,7 +40,7 @@ fn snapshot(path: &Path) -> Result<Option<String>> {
     path.try_exists()?.then(|| tree(path, None)).transpose()
 }
 
-fn lock(state: &Path) -> Result<fs::File> {
+pub(crate) fn lock(state: &Path) -> Result<fs::File> {
     let path = state.join("lock");
     check_path(&path)?;
     fs::create_dir_all(state)?;
@@ -157,8 +158,9 @@ impl Plan {
         let roots = destinations(home, &profile)?;
         ensure!(matches!(indices, [0] | [1] | [0, 1]), "invalid destination");
         let update = matches!(op, Operation::Update(_));
+        let sync = matches!(op, Operation::Sync(_));
         let (name, source, after) = match op {
-            Operation::Add(p) | Operation::Update(p) => {
+            Operation::Add(p) | Operation::Update(p) | Operation::Sync(p) => {
                 let p = home.source_path(&profile, &p)?;
                 let name = skill_name(&p)?;
                 let hash = tree(&p, None)?;
@@ -173,7 +175,7 @@ impl Plan {
         for &index in indices {
             let dest = roots[index].join("skills").join(&name);
             let before = snapshot(&dest)?;
-            if update || source.is_none() {
+            if update || source.is_none() || (sync && before.is_some()) {
                 ensure!(before.is_some(), "skill missing at {}", dest.display());
                 ensure!(
                     skill_name(&dest)? == name,

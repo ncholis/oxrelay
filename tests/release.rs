@@ -287,3 +287,48 @@ fn revoked_project_can_only_disconnect_unchanged_configs() {
     s.fail("mcp disconnect --target codex --yes");
     assert_eq!(fs::read_to_string(path).unwrap(), "# manual edit");
 }
+
+#[test]
+fn setup_only_creates_selected_personal_directories() {
+    let s = Sandbox::new();
+    s.fail("setup --yes");
+    s.fail("setup --profile work --yes");
+    s.fail("setup --profile project --yes");
+    s.ok("setup --profile second --dry-run");
+    assert!(!s.home.join(".claude-second").exists());
+    assert!(!s.ok("profile list").contains("second"));
+    s.ok("setup --profile second --yes");
+    let note = s.home.join(".codex-second/AGENTS.md");
+    fs::write(&note, "existing").unwrap();
+    s.ok("setup --profile second --yes");
+    assert_eq!(fs::read_to_string(note).unwrap(), "existing");
+    assert!(s.home.join(".claude-second").is_dir());
+    assert!(!s.home.join(".claude").exists());
+}
+
+#[test]
+fn sync_adds_and_updates_and_rolls_back_together() {
+    let s = Sandbox::new();
+    let source = s.repo.join("demo");
+    fs::create_dir(&source).unwrap();
+    let body = include_str!("../examples/review-notes/SKILL.md");
+    fs::write(source.join("SKILL.md"), body).unwrap();
+    s.ok("skill add demo --profile personal --target claude --yes");
+    fs::write(source.join("SKILL.md"), format!("{body}\nNew")).unwrap();
+    s.ok("registry add demo --profile personal --yes");
+    assert!(
+        s.ok("registry check --profile personal")
+            .contains("local or pinned")
+    );
+    s.ok("registry update review-notes --profile personal --yes");
+    let a = s.home.join(".claude-personal/skills/review-notes/SKILL.md");
+    let b = s.home.join(".codex-personal/skills/review-notes/SKILL.md");
+    s.fail("skill sync review-notes --profile personal --yes");
+    s.ok("skill sync review-notes --profile personal --target both --dry-run");
+    assert!(!b.exists());
+    let tx = s.ok("skill sync review-notes --profile personal --target both --yes");
+    assert_eq!(fs::read(&a).unwrap(), fs::read(&b).unwrap());
+    s.ok(&format!("rollback {} --yes", id(&tx)));
+    assert!(!b.exists());
+    assert_eq!(fs::read_to_string(a).unwrap(), body);
+}

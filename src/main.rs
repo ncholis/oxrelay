@@ -20,6 +20,13 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Prepare a personal profile without copying accounts or work settings
+    Setup {
+        #[arg(long)]
+        profile: Option<String>,
+        #[command(flatten)]
+        flags: Flags,
+    },
     /// Browse a profile and install reviewed registry entries
     Tui {
         #[arg(long)]
@@ -80,6 +87,12 @@ enum Profile {
 }
 #[derive(Subcommand)]
 enum Skill {
+    /// Install missing copies and update differing copies from a registry snapshot
+    Sync {
+        name: String,
+        #[command(flatten)]
+        options: Options,
+    },
     /// List installed skills and custom agents
     List {
         #[arg(long)]
@@ -155,6 +168,20 @@ impl Flags {
 }
 #[derive(Subcommand)]
 enum Registry {
+    /// Compare one snapshot or all tracked GitHub entries with upstream
+    Check {
+        name: Option<String>,
+        #[arg(long)]
+        profile: String,
+    },
+    /// Replace one snapshot after checking its tracked GitHub ref
+    Update {
+        name: String,
+        #[arg(long)]
+        profile: String,
+        #[command(flatten)]
+        flags: Flags,
+    },
     List {
         #[arg(long)]
         profile: String,
@@ -178,6 +205,20 @@ impl Registry {
     fn run(self, home: &Home) -> Result<()> {
         use oxrelay::catalog;
         match self {
+            Self::Check { name, profile } => {
+                if let Some(name) = name {
+                    catalog::refresh(home, &profile, &name, || Ok(false))?;
+                } else {
+                    for name in catalog::names(home, &profile)? {
+                        catalog::refresh(home, &profile, &name, || Ok(false))?;
+                    }
+                }
+            }
+            Self::Update {
+                name,
+                profile,
+                flags,
+            } => catalog::refresh(home, &profile, &name, || flags.approved())?,
             Self::List { profile } => {
                 for row in catalog::list(home, &profile)? {
                     println!("{row}")
@@ -211,6 +252,49 @@ impl Registry {
         }
         Ok(())
     }
+}
+fn setup(home: &Home, profile: Option<String>, flags: Flags) -> Result<()> {
+    ensure!(!flags.yes || profile.is_some(), "--yes requires --profile");
+    let profile = match profile {
+        Some(p) => p,
+        None => ask("Personal profile name (for example personal)")?,
+    };
+    ensure!(
+        !matches!(profile.as_str(), "work" | "project"),
+        "setup requires a personal profile"
+    );
+    let roots = home.roots(&profile)?;
+    let registered = home.names()?.contains(&profile);
+    println!(
+        "{} profile {profile}",
+        if registered { "Keep" } else { "Register" }
+    );
+    for root in &roots {
+        oxrelay::check_path(root)?;
+        let exists = root.try_exists()?;
+        ensure!(
+            !exists || root.is_dir(),
+            "expected a directory at {}",
+            root.display()
+        );
+        println!(
+            "{} {}",
+            if exists { "Keep" } else { "Create" },
+            root.display()
+        );
+    }
+    if flags.approved()? {
+        if !registered {
+            home.register(&profile)?;
+        }
+        for root in roots {
+            std::fs::create_dir_all(root)?;
+        }
+        println!(
+            "Ready. Register a personal repository with oxrelay project add . --profile {profile}"
+        );
+    }
+    Ok(())
 }
 fn choose(home: &Home, opts: &Options) -> Result<(String, &'static [usize])> {
     ensure!(
@@ -246,6 +330,11 @@ fn change(home: &Home, opts: Options, op: Operation) -> Result<()> {
     let item;
     let mut origin = None;
     let op = match op {
+        Operation::Sync(name) => {
+            item = oxrelay::catalog::Source::resolve(home, &profile, &name)?;
+            origin = Some(item.origin.clone());
+            Operation::Sync(item.dir.clone())
+        }
         Operation::Remove(n) => Operation::Remove(n),
         Operation::Add(ref src) | Operation::Update(ref src) => {
             item = oxrelay::catalog::Source::resolve(home, &profile, src)?;
@@ -311,6 +400,7 @@ fn main() -> Result<()> {
     ensure!(root.is_dir(), "home must be an existing directory");
     let home = Home(std::path::absolute(root)?);
     match cli.command {
+        Command::Setup { profile, flags } => setup(&home, profile, flags)?,
         Command::Tui { profile } => ui::run(&home, &profile)?,
         Command::Agent(cmd) => cmd.run(&home)?,
         Command::Mcp(cmd) => cmd.run(&home)?,
@@ -336,6 +426,11 @@ fn main() -> Result<()> {
             }
         }
         Command::Skill(skill) => match skill {
+            Skill::Sync { name, options } => change(
+                &home,
+                options,
+                Operation::Sync(format!("registry:{name}").into()),
+            )?,
             Skill::List { profile } => list(&home, profile, false)?,
             Skill::Add { source, options } => change(&home, options, Operation::Add(source))?,
             Skill::Update { source, options } => change(&home, options, Operation::Update(source))?,

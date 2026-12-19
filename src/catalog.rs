@@ -3,6 +3,7 @@ use std::process::{Command, Stdio};
 
 /// Only explicitly prefixed sources can cause a network request.
 pub struct Source {
+    upstream: Option<String>,
     pub dir: PathBuf,
     pub origin: String,
     _temp: Option<tempfile::TempDir>,
@@ -10,6 +11,8 @@ pub struct Source {
 
 #[derive(Serialize, Deserialize)]
 struct Receipt {
+    #[serde(default)]
+    upstream: Option<String>,
     name: String,
     origin: String,
     digest: String,
@@ -34,7 +37,7 @@ fn receipt(dir: &Path) -> Result<Receipt> {
     );
     Ok(r)
 }
-pub fn list(home: &Home, profile: &str) -> Result<Vec<String>> {
+fn entries(home: &Home, profile: &str) -> Result<Vec<(PathBuf, Receipt)>> {
     let dir = catalog(home, profile)?;
     let mut items = Vec::new();
     if dir.try_exists()? {
@@ -44,20 +47,33 @@ pub fn list(home: &Home, profile: &str) -> Result<Vec<String>> {
                 continue;
             }
             let r = receipt(&p)?;
-            let status = if tree(&p.join("skill"), None)? == r.digest {
-                "ok"
-            } else {
-                "changed"
-            };
-            items.push(format!(
-                "{}  [{}]  {}",
-                r.name,
-                status,
-                r.origin.escape_debug()
-            ));
+            items.push((p, r));
         }
     }
-    items.sort();
+    items.sort_by(|a, b| a.1.name.cmp(&b.1.name));
+    Ok(items)
+}
+pub fn names(home: &Home, profile: &str) -> Result<Vec<String>> {
+    Ok(entries(home, profile)?
+        .into_iter()
+        .map(|(_, r)| r.name)
+        .collect())
+}
+pub fn list(home: &Home, profile: &str) -> Result<Vec<String>> {
+    let mut items = vec![];
+    for (p, r) in entries(home, profile)? {
+        let status = if tree(&p.join("skill"), None)? == r.digest {
+            "ok"
+        } else {
+            "changed"
+        };
+        items.push(format!(
+            "{}  [{}]  {}",
+            r.name,
+            status,
+            r.origin.escape_debug()
+        ));
+    }
     Ok(items)
 }
 
@@ -74,6 +90,7 @@ impl Source {
                 "modified registry entry"
             );
             return Ok(Self {
+                upstream: r.upstream,
                 dir,
                 origin: r.origin,
                 _temp: None,
@@ -90,6 +107,7 @@ impl Source {
             "expected a local folder or github:OWNER/REPO@REF/path"
         );
         Ok(Self {
+            upstream: None,
             dir: home.source_path(profile, input)?,
             origin: "local".into(),
             _temp: None,
@@ -102,14 +120,25 @@ impl Source {
         Ok((name, hash))
     }
     pub fn save(&self, home: &Home, profile: &str, name: String, digest: String) -> Result<()> {
+        self.store(home, profile, name, digest, None)
+    }
+    fn store(
+        &self,
+        home: &Home,
+        profile: &str,
+        name: String,
+        digest: String,
+        previous: Option<&str>,
+    ) -> Result<()> {
         slug(&name)?;
         home.source_path(profile, &self.dir)?;
         let dir = catalog(home, profile)?;
         let dest = dir.join(&name);
         check_path(&dest)?;
+        let _lock = crate::transaction::lock(&home.state())?;
         ensure!(
-            !dest.try_exists()?,
-            "entry exists, use registry remove first"
+            dest.try_exists()? == previous.is_some(),
+            "registry entry exists or was removed"
         );
         ensure!(!dir.starts_with(&self.dir), "source contains registry");
         fs::create_dir_all(&dir)?;
@@ -117,7 +146,9 @@ impl Source {
             !dir.canonicalize()?.starts_with(&self.dir),
             "source contains registry"
         );
-        let temp = tempfile::Builder::new().prefix(".stage-").tempdir_in(dir)?;
+        let temp = tempfile::Builder::new()
+            .prefix(".stage-")
+            .tempdir_in(&dir)?;
         let out = temp.path().join("skill");
         fs::create_dir(&out)?;
         tree(&self.dir, Some(&out))?;
@@ -128,20 +159,78 @@ impl Source {
         save_new(
             &temp.path().join("source.json"),
             &Receipt {
+                upstream: self.upstream.clone(),
                 name,
                 digest,
                 origin: self.origin.clone(),
             },
         )?;
-        fs::rename(temp.path(), dest)?;
+        if let Some(previous) = previous {
+            ensure!(
+                tree(&dest, None)? == previous,
+                "entry changed since preview"
+            );
+            let archive = tempfile::Builder::new()
+                .prefix(".previous-")
+                .tempdir_in(&dir)?
+                .keep();
+            let backup = archive.join("snapshot");
+            fs::rename(&dest, &backup)?;
+            if let Err(err) = fs::rename(temp.path(), &dest) {
+                fs::rename(&backup, &dest)
+                    .with_context(|| format!("restore backup at {}", backup.display()))?;
+                return Err(err.into());
+            }
+            println!("Previous snapshot {}", backup.display());
+        } else {
+            fs::rename(temp.path(), dest)?;
+        }
         Ok(())
     }
 }
+/// Check a reviewed entry. Only contact its recorded public upstream.
+pub fn refresh(
+    home: &Home,
+    profile: &str,
+    name: &str,
+    approve: impl FnOnce() -> Result<bool>,
+) -> Result<()> {
+    slug(name)?;
+    let dest = catalog(home, profile)?.join(name);
+    let old = receipt(&dest)?;
+    let previous = tree(&dest, None)?;
+    ensure!(
+        tree(&dest.join("skill"), None)? == old.digest,
+        "locally changed registry entry"
+    );
+    let Some(spec) = old.upstream else {
+        println!("{name}  local or pinned snapshot");
+        return Ok(());
+    };
+    let next = fetch(&spec)?;
+    let (new_name, digest) = next.preview()?;
+    ensure!(new_name == name, "upstream skill renamed");
+    if digest == old.digest {
+        println!("{name}  up to date");
+        return Ok(());
+    }
+    println!(
+        "{profile} / {name} update available from {} to {}",
+        old.origin.escape_debug(),
+        next.origin
+    );
+    if approve()? {
+        next.store(home, profile, new_name, digest, Some(&previous))?;
+    }
+    Ok(())
+}
+
 pub fn remove(home: &Home, profile: &str, name: &str) -> Result<PathBuf> {
     slug(name)?;
     let dir = catalog(home, profile)?;
     let src = dir.join(name);
     receipt(&src)?;
+    let _lock = crate::transaction::lock(&home.state())?;
     let backup = tempfile::Builder::new()
         .prefix(".removed-")
         .tempdir_in(dir)?;
@@ -227,6 +316,11 @@ fn fetch(spec: &str) -> Result<Source> {
     let dir = out.canonicalize()?;
     skill_name(&dir).context("select a directory containing SKILL.md")?;
     Ok(Source {
+        upstream: if rev.len() == 40 && rev.bytes().all(|b| b.is_ascii_hexdigit()) {
+            None
+        } else {
+            Some(spec.to_owned())
+        },
         dir,
         origin: format!("github:{owner}/{repo}@{commit}/{sub}"),
         _temp: Some(tmp),
