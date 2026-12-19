@@ -271,7 +271,9 @@ fn activation_tracks_selected_installed_skills_per_provider() {
         "init --project . --preset custom --extensions ponytail,caveman --yes",
         true,
     );
-    assert_eq!(fs::read_to_string(&guide).unwrap(), "My instructions\r\n");
+    let text = fs::read_to_string(&guide).unwrap();
+    assert!(text.starts_with("My instructions\r\n") && text.contains("project detect"));
+    assert!(!text.contains("- ponytail"));
     let src = h.join("demo/sample");
     fs::create_dir(&src).unwrap();
     fs::write(
@@ -346,4 +348,24 @@ fn dashboard_handles_noninteractive_input_without_writes() {
     let t = sandbox();
     assert!(cli(t.path(), "", true).contains("dashboard"));
     assert!(!t.path().join(".oxrelay").exists());
+}
+#[test]
+fn chat_onboarding_detects_and_enrolls_only_after_approval() {
+    let t = sandbox();
+    let h = t.path();
+    cli(h, "project detect", false);
+    cli(h, "init --project ../other/demo --brand sample --yes", true);
+    let out = cli(h, "project detect", true);
+    assert!(out.contains("unregistered") && out.contains("Existing brands sample"));
+    cli(h, "handoff resume", false);
+    cli(h, "project onboard", false);
+    cli(h, "project onboard --brand sample --dry-run", true);
+    assert!(cli(h, "project detect", true).contains("unregistered"));
+    cli(h, "project onboard --brand sample --yes", true);
+    assert!(cli(h, "project detect", true).contains("registered profile=personal brand=sample"));
+    cli(h, "handoff resume", true);
+    assert_eq!(
+        fs::read_to_string(h.join(".claude/CLAUDE.md")).unwrap(),
+        "work"
+    );
 }

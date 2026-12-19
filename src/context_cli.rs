@@ -4,6 +4,15 @@ use oxrelay::context::{self, Scope, Store};
 
 #[derive(Subcommand)]
 pub enum Project {
+    /// Check the open folder without reading notes or registering it
+    Detect,
+    /// Preview or enroll the current personal project using the saved setup
+    Onboard {
+        #[arg(long)]
+        brand: Option<String>,
+        #[command(flatten)]
+        flags: Flags,
+    },
     /// Disable context for this root, keeping notes on disk
     Remove(Flags),
     /// Allow one exact project root to share notes
@@ -32,6 +41,8 @@ fn describe(p: &context::Project) {
 impl Project {
     pub fn run(self, home: &Home) -> Result<()> {
         match self {
+            Self::Detect => super::init::detect_project(home)?,
+            Self::Onboard { brand, flags } => super::init::onboard(home, brand, flags)?,
             Self::Remove(flags) => {
                 let project = Store::current(home)?;
                 describe(&project);

@@ -171,7 +171,7 @@ struct Options {
     #[command(flatten)]
     flags: Flags,
 }
-#[derive(Args)]
+#[derive(Args, Default)]
 struct Flags {
     /// Preview without writing files
     #[arg(long, conflicts_with = "yes")]

@@ -9,6 +9,7 @@ use std::fs;
 
 const START: &str = "<!-- oxrelay:activation:start -->";
 const END: &str = "<!-- oxrelay:activation:end -->";
+const ONBOARD: &str = "## Enroll a new personal project from chat\n\nIn a known Personal session, on the first request involving an open project, run `oxrelay project detect` at the project root once per session. Do not scan for other folders. If it reports unregistered, offer enrollment once in chat with the exact root and the available brand names, plus a no-brand option. Confirm personal ownership and the user's brand choice. Never infer ownership or brand from the folder name. Skip work folders and unknown profiles. If detection fails, do not register or read notes.\n\nWhen the user opts in, run `oxrelay project onboard --dry-run` at the same root and show the plan in chat. Pass `--brand` only for a brand the user confirmed. After the user approves the plan, run the same command with `--yes` instead of `--dry-run`. The agent runs these commands and reports the registration status. Never ask the user to type them. Until enrollment succeeds, do not read shared notes. Follow local shell guidance such as RTK if configured.";
 
 fn merge(text: &str, block: &str) -> Result<String> {
     ensure!(
@@ -59,13 +60,13 @@ pub fn rules(home: &Home, s: &Setup, index: usize, report: bool) -> Result<Strin
         }
     }
     if lines.is_empty() {
-        return Ok(String::new());
+        return Ok(format!("{START}\n{ONBOARD}\n{END}"));
     }
     let folder = [".claude-personal", ".codex-personal"][index];
     Ok(format!(
         "{START}\n## Personal task routing\n\nBefore using these rules, run oxrelay privacy check at the exact project root. Stop if unavailable, denied or outside personal. Apply matching skills automatically without asking for a slash command. Read only the matching SKILL.md in ~/{folder}/skills/<id>/ if still present. Never load a different provider's copy. If missing, skip it. Ask before installing, updating or removing anything. Never enable servers or hooks automatically.\n\n{}\n{END}",
         lines.join("\n")
-    ))
+    ).replace(END, &format!("\n{ONBOARD}\n{END}")))
 }
 
 fn selected(target: Target, index: usize) -> bool {
