@@ -52,4 +52,8 @@ jobs:
           version=$(cargo metadata --locked --format-version 1 --no-deps | jq -r '.packages[0].version')
           test "$GITHUB_REF_NAME" = "v$version"
           (cd artifacts && test "$(find . -name '*.sha256' | wc -l)" -eq 3 && sha256sum --check *.sha256)
-          gh release create "$GITHUB_REF_NAME" artifacts/* --verify-tag --generate-notes --title "oxrelay $GITHUB_REF_NAME"
+          flags=()
+          if [[ "$version" == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" artifacts/* --verify-tag --generate-notes --title "oxrelay $GITHUB_REF_NAME" "${flags[@]}"

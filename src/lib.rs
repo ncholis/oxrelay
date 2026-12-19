@@ -11,6 +11,7 @@ pub mod catalog;
 pub mod context;
 mod transaction;
 pub use transaction::{Operation, Plan, history, rollback};
+pub use transaction::{lock as transaction_lock, rollback_personal_skill};
 
 pub fn slug(s: &str) -> Result<()> {
     ensure!(
@@ -79,10 +80,16 @@ impl Home {
             };
             let mut parts = rel.iter().map(|s| s.to_string_lossy().to_ascii_lowercase());
             let first = parts.next().unwrap_or_default();
+            ensure!(
+                !first.starts_with(".ai-memory-"),
+                "protected source directory"
+            );
             let owner = match first.as_str() {
                 ".claude" | ".codex" => Some("work".to_owned()),
                 ".oxrelay" if parts.next().as_deref() == Some("catalog") => parts.next(),
-                ".oxrelay" | ".ssh" | ".agents" | "" => bail!("protected source directory"),
+                ".ai-memory" | ".oxrelay" | ".ssh" | ".agents" | "" => {
+                    bail!("protected source directory")
+                }
                 _ => first
                     .strip_prefix(".claude-")
                     .or_else(|| first.strip_prefix(".codex-"))
@@ -254,6 +261,18 @@ pub fn inspect(roots: &[PathBuf], doctor: bool) -> Result<usize> {
                     continue;
                 }
                 if !p.is_dir() {
+                    continue;
+                }
+                if name == "synced"
+                    && root
+                        .file_name()
+                        .is_some_and(|n| n.to_string_lossy().starts_with(".claude"))
+                    && !p.join("SKILL.md").try_exists()?
+                    && fs::read_dir(&p)?
+                        .flatten()
+                        .any(|e| e.file_name().to_string_lossy().starts_with(".bucket-"))
+                {
+                    println!("  provider-managed synced directory (skipped)");
                     continue;
                 }
                 println!("  skill  {name}");

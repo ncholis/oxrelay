@@ -18,8 +18,12 @@ fn command(
     let [claude, mut codex] = home.roots(profile)?;
     for root in [&claude, &codex] {
         check_path(root)?;
-        ensure!(root.is_dir(), "run setup for this profile first");
     }
+    let selected = match target {
+        Provider::Claude => &claude,
+        Provider::Codex => &codex,
+    };
+    ensure!(selected.is_dir(), "run setup for this profile first");
     if let Some(account) = account {
         ensure!(
             matches!(target, Provider::Codex),
@@ -42,6 +46,14 @@ fn command(
         .find(|p| p.is_file())
         .with_context(|| format!("{file} not found on PATH"))?;
     let exe = env::current_exe()?;
+    let mut managed = Vec::new();
+    if profile == "personal" {
+        for tool in crate::stack::ITEMS.iter().filter(|i| i.binary()) {
+            if let Some(dir) = crate::tools::active(home, tool.id)? {
+                managed.push(dir);
+            }
+        }
+    }
     let mut cmd = Command::new(program);
     cmd.env("CLAUDE_CONFIG_DIR", claude)
         .env("CODEX_HOME", codex)
@@ -52,6 +64,7 @@ fn command(
                 exe.parent()
                     .into_iter()
                     .map(|p| p.to_owned())
+                    .chain(managed)
                     .chain(env::split_paths(&path)),
             )?,
         );

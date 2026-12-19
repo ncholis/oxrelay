@@ -197,7 +197,15 @@ pub fn run(home: &Home, profile: &str) -> Result<()> {
             if key.code == Char('y') {
                 let plan = pending.take().unwrap();
                 message = match plan.apply() {
-                    Ok(id) => format!("Installed. Rollback ID {id}"),
+                    Ok(id) => {
+                        if profile == "personal"
+                            && let Err(e) = crate::activation::refresh(home)
+                        {
+                            format!("Installed {id}. Check doctor ({e})")
+                        } else {
+                            format!("Installed. Rollback ID {id}")
+                        }
+                    }
                     Err(e) => format!("! {e}"),
                 };
             }
@@ -261,4 +269,65 @@ pub fn run(home: &Home, profile: &str) -> Result<()> {
         items = rows(home, profile, tab).unwrap_or_else(|e| vec![format!("! {e}")]);
     }
     Ok(())
+}
+
+pub(crate) fn pick(title: &str, caption: &str, items: &[String]) -> Result<Option<usize>> {
+    ensure!(!items.is_empty(), "empty menu");
+    terminal::enable_raw_mode()?;
+    let _screen = Terminal;
+    let mut out = io::stdout();
+    execute!(out, EnterAlternateScreen, Hide)?;
+    let mut pos = 0usize;
+    loop {
+        let (w, h) = terminal::size()?;
+        queue!(out, Clear(ClearType::All))?;
+        if h < 9 || w < 35 {
+            line(&mut out, 0, w, EMBER, "Resize terminal or press q")?;
+        } else {
+            line(
+                &mut out,
+                1,
+                w,
+                EMBER,
+                &format!("  {title}    /    v{}", env!("CARGO_PKG_VERSION")),
+            )?;
+            line(&mut out, 2, w, DIM, &format!("  {caption}"))?;
+            let count = usize::from(h - 7);
+            let offset = (pos + 1).saturating_sub(count);
+            for (n, item) in items.iter().enumerate().skip(offset).take(count) {
+                let marker = if n == pos { ">" } else { " " };
+                line(
+                    &mut out,
+                    4 + (n - offset) as u16,
+                    w,
+                    if n == pos { EMBER } else { INK },
+                    &format!("  {marker}  {item}"),
+                )?;
+            }
+            line(
+                &mut out,
+                h - 2,
+                w,
+                DIM,
+                "  Up/Down   Enter open   Esc back   q close",
+            )?;
+        }
+        out.flush()?;
+        let Event::Key(key) = event::read()? else {
+            continue;
+        };
+        if key.kind != KeyEventKind::Press {
+            continue;
+        }
+        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+            return Ok(None);
+        }
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') => return Ok(None),
+            KeyCode::Enter if h >= 9 && w >= 35 => return Ok(Some(pos)),
+            KeyCode::Up | KeyCode::Char('k') => pos = (pos + items.len() - 1) % items.len(),
+            KeyCode::Down | KeyCode::Char('j') => pos = (pos + 1) % items.len(),
+            _ => (),
+        }
+    }
 }

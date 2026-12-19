@@ -33,11 +33,11 @@ impl Project {
     pub fn run(self, home: &Home) -> Result<()> {
         match self {
             Self::Remove(flags) => {
-                let store = Store::open(home)?;
-                describe(&store.project);
+                let project = Store::current(home)?;
+                describe(&project);
                 println!("Remove registration and keep stored notes.");
                 if flags.approved()? {
-                    store.unregister(home)?;
+                    Store::revoke(&project, home)?;
                 }
             }
             Self::Add {
@@ -173,8 +173,49 @@ pub enum Handoff {
         id: Option<String>,
     },
     List,
-    /// Print the latest summary and visible notes as Markdown
-    Resume,
+    /// Load only relevant notes. Use --all for the previous full view
+    Resume {
+        #[arg(long, value_enum, conflicts_with = "all")]
+        task: Option<Task>,
+        #[arg(long)]
+        all: bool,
+        #[arg(long,default_value_t=4000,value_parser=clap::value_parser!(u32).range(128..=262144))]
+        max_chars: u32,
+    },
+}
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum Task {
+    Continue,
+    Coding,
+    Brand,
+    Publish,
+    Design,
+    Architecture,
+}
+impl Task {
+    fn relevant(self, scope: Scope, id: &str) -> bool {
+        match self {
+            Self::Continue => {
+                matches!(scope, Scope::Project) && matches!(id, "progress" | "context")
+            }
+            Self::Coding => matches!(scope, Scope::Global) && id == "coding-style",
+            Self::Brand => {
+                matches!(scope, Scope::Brand)
+                    && matches!(id, "identity" | "ox-brand" | "brand-guide")
+            }
+            Self::Publish => {
+                matches!(scope, Scope::Brand)
+                    && matches!(id, "github" | "publishing" | "repositories")
+            }
+            Self::Design => {
+                matches!(scope, Scope::Brand) && matches!(id, "identity" | "design" | "ox-brand")
+            }
+            Self::Architecture => {
+                matches!(scope, Scope::Project)
+                    && matches!(id, "context" | "architecture" | "decisions")
+            }
+        }
+    }
 }
 impl Handoff {
     pub fn run(self, home: &Home) -> Result<()> {
@@ -204,20 +245,37 @@ impl Handoff {
                     println!("{id}")
                 }
             }
-            Self::Resume => {
-                let mut out = if s.history()?.is_empty() {
+            Self::Resume {
+                task,
+                all,
+                max_chars,
+            } => {
+                let task = task.unwrap_or(Task::Continue);
+                let mut out = if !all && !matches!(task, Task::Continue) {
+                    String::new()
+                } else if s.history()?.is_empty() {
                     "No handoff yet.\n".into()
                 } else {
                     format!("# Latest handoff\n\n{}\n", s.show(None)?)
                 };
                 for scope in s.scopes() {
                     for id in s.ids(scope)? {
+                        if !all
+                            && (!task.relevant(scope, &id)
+                                || out.chars().count() >= max_chars as usize)
+                        {
+                            continue;
+                        }
                         out.push_str(&format!(
                             "\n## {}/{id}\n\n{}\n",
                             scope.label(),
                             s.read(scope, &id)?
                         ));
                     }
+                }
+                if !all && let Some((idx, _)) = out.char_indices().nth(max_chars as usize) {
+                    out.truncate(idx);
+                    eprintln!("Context shortened. Use --all or memory export for details.");
                 }
                 print!("{out}");
             }

@@ -404,3 +404,43 @@ fn project_destination_cannot_point_inside_provider_home() {
     assert!(!work.join(".codex").exists());
     assert!(!work.join(".claude").exists());
 }
+
+#[test]
+fn markdown_requires_exact_registration_and_keeps_history() {
+    let s = Sandbox::new();
+    s.register();
+    let base = s.home.join(".ai-memory");
+    fs::create_dir_all(base.join("personal")).unwrap();
+    fs::write(base.join("personal/style.md"), "shared example").unwrap();
+    let config = s.home.join(".oxrelay/config.toml");
+    fs::write(
+        &config,
+        "[memory]\nbackend='markdown'\nprofile='personal'\nroot='~/.ai-memory'\n",
+    )
+    .unwrap();
+    let index = base.join("projects.json");
+    s.fail("handoff resume");
+    fs::write(&index, json!({"demo":s.repo.parent()}).to_string()).unwrap();
+    s.fail("handoff resume");
+    fs::write(&index, json!({"demo":s.repo,"other":s.repo}).to_string()).unwrap();
+    s.fail("handoff resume");
+    fs::write(&index, json!({"demo":s.repo}).to_string()).unwrap();
+    assert!(s.ok("handoff resume --all").contains("shared example"));
+    s.fail("project add ../.ai-memory --profile personal --yes");
+    s.fail("project add ../.ai-memory --profile work --yes");
+    s.ok("handoff capture --done preview --next sample --dry-run");
+    let dir = base.join("projects/demo");
+    assert!(!dir.exists());
+    s.ok("handoff capture --done first --next sample --yes");
+    s.ok("handoff capture --done second --next sample --yes");
+    let latest = dir.join("HANDOFF.md");
+    assert!(fs::read_to_string(&latest).unwrap().contains("second"));
+    assert!(s.ok("handoff show 00000000000000000001").contains("first"));
+    assert_eq!(s.ok("handoff resume").matches("second").count(), 1);
+    fs::write(&latest, "manual edit").unwrap();
+    s.fail("handoff capture --done third --next sample --yes");
+    assert_eq!(s.ok("handoff list").lines().count(), 2);
+    fs::remove_file(index).unwrap();
+    s.ok("project remove --yes");
+    assert!(s.fail("handoff resume").contains("unregistered"));
+}

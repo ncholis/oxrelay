@@ -177,7 +177,7 @@ fn handoff_resume_and_audit() {
         ),
         "First"
     );
-    let resume = run(&p, "a", &["handoff", "resume"], true);
+    let resume = run(&p, "a", &["handoff", "resume", "--all"], true);
     assert!(
         resume.contains("Second") && resume.contains("Build locally") && !resume.contains("First")
     );
@@ -187,8 +187,12 @@ fn handoff_resume_and_audit() {
         "token=hidden-fixture",
     )
     .unwrap();
-    for cmd in [["privacy", "audit"], ["handoff", "resume"]] {
-        assert!(!run(&p, "a", &cmd, false).contains("hidden-fixture"));
+    assert!(!run(&p, "a", &["handoff", "resume"], true).contains("hidden-fixture"));
+    for cmd in [
+        &["privacy", "audit"][..],
+        &["handoff", "resume", "--all"][..],
+    ] {
+        assert!(!run(&p, "a", cmd, false).contains("hidden-fixture"));
     }
 }
 #[test]

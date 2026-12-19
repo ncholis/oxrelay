@@ -126,7 +126,7 @@ impl Agent {
         };
         let project = profile == "project";
         let plan = Plan::agent(home, profile, indices, name, docs, update)?;
-        execute(plan, project, &options.flags)
+        execute(plan, project, &options.flags).map(|_| ())
     }
 }
 
@@ -215,6 +215,14 @@ pub fn servers(home: &Home, profile: &str) -> Result<Vec<String>> {
 fn config(home: &Home, target: Target) -> Result<(PathBuf, String)> {
     let exe = std::env::current_exe()?;
     let root = std::env::current_dir()?;
+    project_config(home, target, &root, &exe)
+}
+pub(super) fn project_config(
+    home: &Home,
+    target: Target,
+    root: &std::path::Path,
+    exe: &std::path::Path,
+) -> Result<(PathBuf, String)> {
     let args = json!(["--home", home.0, "mcp", "serve", "--project", root]);
     let entry = json!({"command":exe,"args":args});
     match target {

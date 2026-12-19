@@ -16,10 +16,22 @@ struct Cli {
     #[arg(long, global = true)]
     home: Option<PathBuf>,
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Open the personal dashboard
+    Dashboard,
+    /// Discover, install or roll back recommended personal extensions
+    #[command(subcommand)]
+    Stack(stack::Command),
+    /// Export portable selections without notes, paths or credentials
+    Export {
+        #[arg(long, required = true)]
+        setup: bool,
+        #[arg(long, default_value = "oxrelay.setup.toml")]
+        output: PathBuf,
+    },
     /// Prepare a personal profile without copying accounts or work settings
     Setup {
         #[arg(long)]
@@ -71,8 +83,10 @@ enum Command {
     /// Check project eligibility and audit stored context
     #[command(subcommand)]
     Privacy(context_cli::Privacy),
-    /// Discover existing roots without creating or changing them
-    Init,
+    /// Set up personal memory interactively or preview explicit projects
+    Init(init::Options),
+    /// Discover existing provider roots without changing them
+    Discover,
     /// Register or list provider home directories
     #[command(subcommand)]
     Profile(Profile),
@@ -81,6 +95,11 @@ enum Command {
     Skill(Skill),
     /// Report conflicting copies, malformed skills and links
     Doctor {
+        /// Preview and repair personal routing and missing provider guides
+        #[arg(long)]
+        fix: bool,
+        #[command(flatten)]
+        flags: Flags,
         #[arg(long)]
         profile: Option<String>,
     },
@@ -135,7 +154,8 @@ enum Skill {
         options: Options,
     },
 }
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, ValueEnum, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 enum Target {
     Claude,
     Codex,
@@ -390,18 +410,32 @@ fn change(home: &Home, opts: Options, op: Operation) -> Result<()> {
         }
     };
     let project = profile == "project";
+    let personal = profile == "personal";
     let plan = Plan::new(home, profile, indices, op)?.with_origin(origin);
-    execute(plan, project, &opts.flags)
+    execute_skill(home, plan, project, personal, &opts.flags)
 }
-fn execute(plan: Plan, project: bool, flags: &Flags) -> Result<()> {
+fn execute_skill(
+    home: &Home,
+    plan: Plan,
+    project: bool,
+    personal: bool,
+    flags: &Flags,
+) -> Result<()> {
+    if execute(plan, project, flags)? && personal {
+        activation::after_change(home);
+    }
+    Ok(())
+}
+fn execute(plan: Plan, project: bool, flags: &Flags) -> Result<bool> {
     if plan.preview() && flags.approved()? {
         let id = plan.apply()?;
         println!(
             "Applied. Roll back with oxrelay rollback {id}{}",
             if project { " --project" } else { "" }
         );
+        return Ok(true);
     }
-    Ok(())
+    Ok(false)
 }
 fn list(home: &Home, profile: Option<String>, doctor: bool) -> Result<()> {
     let mut roots = vec![];
@@ -429,11 +463,16 @@ fn list(home: &Home, profile: Option<String>, doctor: bool) -> Result<()> {
     }
     Ok(())
 }
+mod activation;
 mod context_cli;
+mod dashboard;
+mod init;
 mod launcher;
 mod providers;
 mod repo;
 mod server;
+mod stack;
+mod tools;
 mod ui;
 fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -444,7 +483,10 @@ fn main() -> Result<()> {
         .context("cannot determine home")?;
     ensure!(root.is_dir(), "home must be an existing directory");
     let home = Home(std::path::absolute(root)?);
-    match cli.command {
+    match cli.command.unwrap_or(Command::Dashboard) {
+        Command::Dashboard => dashboard::open(&home)?,
+        Command::Stack(s) => s.run(&home)?,
+        Command::Export { output, .. } => stack::export(&home, &output)?,
         Command::Setup {
             profile,
             instructions,
@@ -466,8 +508,13 @@ fn main() -> Result<()> {
         Command::Handoff(cmd) => cmd.run(&home)?,
         Command::Privacy(cmd) => cmd.run(&home)?,
         Command::History { project } => oxrelay::history(&home, project)?,
-        Command::Init => list(&home, None, false)?,
-        Command::Doctor { profile } => list(&home, profile, true)?,
+        Command::Init(options) => init::run(&home, options)?,
+        Command::Discover => list(&home, None, false)?,
+        Command::Doctor {
+            profile,
+            fix,
+            flags,
+        } => activation::doctor(&home, profile, fix, flags)?,
         Command::Profile(Profile::Create { name }) => {
             home.register(&name)?;
             println!("Registered {name}. Configure providers separately.");
@@ -495,7 +542,9 @@ fn main() -> Result<()> {
         Command::Rollback { id, project, flags } => {
             rollback(&home, &id, project, false)?;
             if flags.approved()? {
-                rollback(&home, &id, project, true)?;
+                if oxrelay::rollback_personal_skill(&home, &id, project, true)? {
+                    activation::after_change(&home);
+                }
                 println!("Rolled back {id}.");
             }
         }

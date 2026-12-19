@@ -40,7 +40,7 @@ fn snapshot(path: &Path) -> Result<Option<String>> {
     path.try_exists()?.then(|| tree(path, None)).transpose()
 }
 
-pub(crate) fn lock(state: &Path) -> Result<fs::File> {
+pub fn lock(state: &Path) -> Result<fs::File> {
     let path = state.join("lock");
     check_path(&path)?;
     fs::create_dir_all(state)?;
@@ -390,6 +390,9 @@ pub fn history(home: &Home, project: bool) -> Result<()> {
 }
 
 pub fn rollback(home: &Home, id: &str, project: bool, apply: bool) -> Result<()> {
+    rollback_personal_skill(home, id, project, apply).map(|_| ())
+}
+pub fn rollback_personal_skill(home: &Home, id: &str, project: bool, apply: bool) -> Result<bool> {
     ensure!(
         id.starts_with("tx-") && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
         "invalid transaction id"
@@ -425,5 +428,6 @@ pub fn rollback(home: &Home, id: &str, project: bool, apply: bool) -> Result<()>
             );
         }
     }
-    restore(&dir, &journal, &roots, apply)
+    restore(&dir, &journal, &roots, apply)?;
+    Ok(journal.profile == "personal" && !journal.agent)
 }

@@ -1,5 +1,18 @@
 # Changes
 
+## 2.0.0-rc.2
+
+- Open the keyboard dashboard with a bare oxrelay command.
+- Route matching tasks to selected, installed skills in each personal provider guide.
+- Preview and confirm backed-up guide repairs with doctor. Unscoped doctor now checks personal only.
+
+- Choose Lite, Standard, Advanced or Custom and export portable, validated setup preferences.
+- Review pinned skill and executable recommendations, select destinations and roll back managed installs.
+- Limit resume output by task and character count. Use `handoff resume --all` to preserve the previous behavior.
+- Run `oxrelay init` for guided personal setup, selective project imports, legacy migration, optional Git-local instructions and MCP, backups and privacy checks.
+- Use `oxrelay discover` for the previous read-only inventory.
+- Add opt-in personal Markdown storage with exact project mappings and a readable latest handoff.
+
 ## 1.3.0
 
 - Initialize repository documents, audit local policies and sync community templates from another registered root.

@@ -9,7 +9,7 @@ use std::{
 
 const LIMIT: u64 = 256 * 1024;
 
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Project {
     pub root: PathBuf,
     pub profile: String,
@@ -25,7 +25,7 @@ fn key(path: &Path) -> String {
 fn registry(home: &Home) -> PathBuf {
     home.state().join("registry")
 }
-fn record(home: &Home, root: &Path) -> PathBuf {
+pub fn record(home: &Home, root: &Path) -> PathBuf {
     registry(home).join(format!("{}.json", key(root)))
 }
 
@@ -45,7 +45,7 @@ fn validate(home: &Home, p: &Project) -> Result<()> {
     check_root(home, &p.root)
 }
 
-pub(crate) fn check_root(home: &Home, root: &Path) -> Result<()> {
+pub fn check_root(home: &Home, root: &Path) -> Result<()> {
     ensure!(
         root.is_absolute() && root.parent().is_some(),
         "invalid project root"
@@ -64,8 +64,9 @@ pub(crate) fn check_root(home: &Home, root: &Path) -> Result<()> {
             ensure!(
                 !matches!(
                     first.as_str(),
-                    ".oxrelay" | ".claude" | ".codex" | ".ssh" | ".agents"
-                ) && !first.starts_with(".claude-")
+                    ".ai-memory" | ".oxrelay" | ".claude" | ".codex" | ".ssh" | ".agents"
+                ) && !first.starts_with(".ai-memory-")
+                    && !first.starts_with(".claude-")
                     && !first.starts_with(".codex-"),
                 "protected directory"
             );
@@ -130,7 +131,71 @@ pub fn projects(home: &Home) -> Result<Vec<Project>> {
     Ok(items)
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Config {
+    memory: Memory,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Memory {
+    backend: String,
+    root: String,
+    profile: String,
+}
+
+pub fn memory_base(home: &Home, root: &str) -> Result<PathBuf> {
+    if root != "~/.ai-memory" {
+        slug(
+            root.strip_prefix("~/.ai-memory-")
+                .context("use ~/.ai-memory or ~/.ai-memory-NAME")?,
+        )?;
+    }
+    let base = home.0.join(&root[2..]);
+    check_path(&base)?;
+    Ok(base)
+}
+
+pub fn configured_root(home: &Home) -> Result<Option<String>> {
+    let config = home.state().join("config.toml");
+    check_path(&config)?;
+    if !config.try_exists()? {
+        return Ok(None);
+    }
+    let cfg = toml::from_str::<Config>(&fs::read_to_string(config)?)?.memory;
+    ensure!(
+        cfg.backend == "markdown" && cfg.profile == "personal",
+        "unsupported memory configuration"
+    );
+    Ok(Some(cfg.root))
+}
+fn markdown(home: &Home, project: &Project) -> Result<Option<(PathBuf, PathBuf)>> {
+    let Some(root) = configured_root(home)? else {
+        return Ok(None);
+    };
+    if project.profile != "personal" {
+        return Ok(None);
+    }
+    let base = memory_base(home, &root)?;
+    let index = base.join("projects.json");
+    check_path(&index)?;
+    let paths: std::collections::BTreeMap<String, PathBuf> =
+        serde_json::from_slice(&fs::read(index).context("missing memory projects.json")?)?;
+    let mut matches = paths.iter().filter(|(_, path)| **path == project.root);
+    let (name, _) = matches
+        .next()
+        .context("root missing from memory projects.json")?;
+    ensure!(matches.next().is_none(), "ambiguous memory mapping");
+    if name != ".github" {
+        slug(name)?;
+    }
+    let local = base.join("projects").join(name);
+    check_path(&local)?;
+    Ok(Some((base, local)))
+}
+
 pub struct Store {
+    markdown_dir: Option<PathBuf>,
     pub project: Project,
     base: PathBuf,
 }
@@ -234,7 +299,7 @@ fn write_note(path: &Path, text: &str) -> Result<()> {
     Ok(())
 }
 
-fn entries(dir: &Path) -> Result<Vec<String>> {
+fn entries(dir: &Path, skip_latest: bool) -> Result<Vec<String>> {
     check_path(dir)?;
     let mut ids = vec![];
     if dir.try_exists()? {
@@ -246,6 +311,9 @@ fn entries(dir: &Path) -> Result<Vec<String>> {
                     .file_stem()
                     .and_then(|s| s.to_str())
                     .context("invalid filename")?;
+                if skip_latest && id == "HANDOFF" {
+                    continue;
+                }
                 slug(id)?;
                 ids.push(id.to_owned());
             }
@@ -258,29 +326,64 @@ fn entries(dir: &Path) -> Result<Vec<String>> {
 impl Store {
     /// Revoke this root without destroying any saved notes.
     pub fn unregister(self, home: &Home) -> Result<()> {
-        let path = record(home, &self.project.root);
+        Self::revoke(&self.project, home)
+    }
+    pub fn revoke(project: &Project, home: &Home) -> Result<()> {
+        let path = record(home, &project.root);
         ensure!(
-            read_project(home, &path)? == self.project,
+            read_project(home, &path)? == *project,
             "registration changed"
         );
         fs::remove_file(path)?;
         Ok(())
     }
-    pub fn open(home: &Home) -> Result<Self> {
+    pub fn current(home: &Home) -> Result<Project> {
         let cwd = std::env::current_dir()?;
         check_path(&cwd)?;
         let root = cwd.canonicalize()?;
         let project = read_project(home, &record(home, &root))?;
         ensure!(project.root == root, "project mismatch");
+        Ok(project)
+    }
+    pub fn legacy(home: &Home, project: Project) -> Result<Self> {
+        ensure!(
+            read_project(home, &record(home, &project.root))? == project,
+            "registration changed"
+        );
         let base = home.state().join("context").join(&project.profile);
         check_path(&base)?;
-        Ok(Self { project, base })
+        Ok(Self {
+            project,
+            base,
+            markdown_dir: None,
+        })
+    }
+    pub fn open(home: &Home) -> Result<Self> {
+        let project = Self::current(home)?;
+        if let Some((base, local)) = markdown(home, &project)? {
+            return Ok(Self {
+                project,
+                base,
+                markdown_dir: Some(local),
+            });
+        }
+        let base = home.state().join("context").join(&project.profile);
+        check_path(&base)?;
+        Ok(Self {
+            project,
+            base,
+            markdown_dir: None,
+        })
     }
     fn local(&self) -> PathBuf {
-        self.base.join("projects").join(key(&self.project.root))
+        self.markdown_dir
+            .clone()
+            .unwrap_or_else(|| self.base.join("projects").join(key(&self.project.root)))
     }
     fn dir(&self, scope: Scope) -> Result<PathBuf> {
         Ok(match scope {
+            Scope::Project if self.markdown_dir.is_some() => self.local(),
+            Scope::Global if self.markdown_dir.is_some() => self.base.join("personal"),
             Scope::Project => self.local().join("notes"),
             Scope::Global => self.base.join("global"),
             Scope::Brand => self.base.join("brands").join(
@@ -299,10 +402,17 @@ impl Store {
         scopes
     }
     pub fn ids(&self, scope: Scope) -> Result<Vec<String>> {
-        entries(&self.dir(scope)?)
+        entries(
+            &self.dir(scope)?,
+            self.markdown_dir.is_some() && matches!(scope, Scope::Project),
+        )
     }
     fn note(&self, scope: Scope, name: &str) -> Result<PathBuf> {
         slug(name)?;
+        ensure!(
+            self.markdown_dir.is_none() || !matches!(scope, Scope::Project) || name != "handoff",
+            "reserved handoff name"
+        );
         Ok(self.dir(scope)?.join(format!("{name}.md")))
     }
     pub fn read(&self, scope: Scope, name: &str) -> Result<String> {
@@ -312,6 +422,9 @@ impl Store {
         write_note(&self.note(scope, name)?, text)
     }
     pub fn input(&self, path: &Path) -> Result<String> {
+        Self::review_input(&self.project, path)
+    }
+    pub fn review_input(project: &Project, path: &Path) -> Result<String> {
         ensure!(
             path.extension().is_some_and(|e| e == "md"),
             "select one Markdown file"
@@ -320,15 +433,15 @@ impl Store {
         check_path(&abs)?;
         let resolved = abs.canonicalize()?;
         ensure!(
-            resolved.starts_with(&self.project.root),
+            resolved.starts_with(&project.root),
             "only reviewed Markdown inside this project can be imported"
         );
-        for part in resolved.strip_prefix(&self.project.root)?.iter() {
+        for part in resolved.strip_prefix(&project.root)?.iter() {
             let name = part.to_string_lossy().to_ascii_lowercase();
             ensure!(
                 !matches!(
                     name.as_str(),
-                    ".git" | ".ssh" | ".agents" | ".claude" | ".codex" | ".oxrelay"
+                    ".git" | ".ssh" | ".agents" | ".claude" | ".codex" | ".oxrelay" | ".ai-memory"
                 ),
                 "protected project path"
             );
@@ -339,9 +452,14 @@ impl Store {
         self.local().join("handoffs")
     }
     pub fn history(&self) -> Result<Vec<String>> {
-        entries(&self.handoffs())
+        entries(&self.handoffs(), false)
     }
     pub fn handoff(&self, text: &str) -> Result<String> {
+        let _guard = self
+            .markdown_dir
+            .as_ref()
+            .map(|dir| crate::transaction::lock(dir))
+            .transpose()?;
         let last = self
             .history()?
             .pop()
@@ -349,7 +467,27 @@ impl Store {
             .transpose()?
             .unwrap_or(0);
         let id = format!("{:020}", last.checked_add(1).context("handoff overflow")?);
-        write_note(&self.handoffs().join(format!("{id}.md")), text)?;
+        let snapshot = self.handoffs().join(format!("{id}.md"));
+        if let Some(dir) = &self.markdown_dir {
+            review(text)?;
+            let latest = dir.join("HANDOFF.md");
+            check_path(&latest)?;
+            ensure!(
+                !latest.try_exists()? || self.show(None)? == read_note(&latest)?,
+                "HANDOFF.md differs from latest snapshot, review it before saving"
+            );
+            let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+            tmp.write_all(text.as_bytes())?;
+            tmp.as_file().sync_all()?;
+            write_note(&snapshot, text)?;
+            if let Err(err) = tmp.persist(latest) {
+                fs::remove_file(snapshot)
+                    .context("latest view failed, snapshot rollback failed")?;
+                return Err(err.into());
+            }
+        } else {
+            write_note(&snapshot, text)?;
+        }
         Ok(id)
     }
     pub fn show(&self, id: Option<String>) -> Result<String> {
