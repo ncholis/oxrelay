@@ -1,6 +1,6 @@
 # Install oxrelay on Windows:
 #   irm https://raw.githubusercontent.com/oxcorp-id/oxrelay/main/install.ps1 | iex
-# Optional: $env:OXRELAY_VERSION = "2.0.0-rc.2", $env:OXRELAY_INSTALL_DIR = "D:\tools", $env:OXRELAY_NO_PATH = "1"
+# Optional: $env:OXRELAY_VERSION = "2.0.0-rc.3", $env:OXRELAY_INSTALL_DIR = "D:\tools", $env:OXRELAY_NO_PATH = "1"
 & {
     $ErrorActionPreference = "Stop"
     $ProgressPreference = "SilentlyContinue"

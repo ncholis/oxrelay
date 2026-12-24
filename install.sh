@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install oxrelay on macOS or Linux:
 #   curl -fsSL https://raw.githubusercontent.com/oxcorp-id/oxrelay/main/install.sh | sh
-# Optional: OXRELAY_VERSION=2.0.0-rc.2, OXRELAY_INSTALL_DIR=/path
+# Optional: OXRELAY_VERSION=2.0.0-rc.3, OXRELAY_INSTALL_DIR=/path
 set -eu
 
 fail() { echo "oxrelay: $1" >&2; exit 1; }
@@ -12,7 +12,7 @@ main() {
     case "$(uname -s)-$(uname -m)" in
         Darwin-arm64) host=aarch64-apple-darwin ;;
         Linux-x86_64) host=x86_64-unknown-linux-gnu ;;
-        *) fail "no ready-made build for $(uname -s) $(uname -m). With Rust installed, use: cargo install oxrelay --version 2.0.0-rc.2 --locked" ;;
+        *) fail "no ready-made build for $(uname -s) $(uname -m). With Rust installed, use: cargo install oxrelay --version 2.0.0-rc.3 --locked" ;;
     esac
 
     version="${OXRELAY_VERSION:-}"

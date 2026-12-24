@@ -1,6 +1,6 @@
 [package]
 name = "oxrelay"
-version = "2.0.0-rc.2"
+version = "2.0.0-rc.3"
 repository = "https://github.com/oxcorp-id/oxrelay"
 edition = "2024"
 description = "Manage skills, agent roles and local project context for Claude Code and Codex"
