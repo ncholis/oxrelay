@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Shorten the README to a chat-first quick start and move the details to `docs/reference.md`.
+- List only the everyday commands in `oxrelay --help`. Every other command still works.
 - Build a handoff from the end of a Claude Code session with `handoff recover`, for example after its usage limit ran out.
 - Show the age of the latest handoff and the commits made since then in `handoff resume`.
 - Ask assistants to offer a handoff after larger work. Run `doctor --fix` to update existing Desktop guides.
