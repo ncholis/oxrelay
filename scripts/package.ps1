@@ -6,7 +6,7 @@ $stem = "oxrelay-$version-$hostTriple"
 $dir = New-Item -ItemType Directory -Path target/dist -Force
 $stage = New-Item -ItemType Directory -Path (Join-Path $dir.FullName ("stage-" + [guid]::NewGuid()))
 $bundle = New-Item -ItemType Directory -Path (Join-Path $stage.FullName $stem)
-Copy-Item -Path LICENSE,README.md,CHANGELOG.md,SECURITY.md,CONTRIBUTING.md,CODE_OF_CONDUCT.md,TRADEMARK.md,SUPPORT.md,examples,assets -Destination $bundle.FullName -Recurse
+Copy-Item -Path LICENSE,README.md,CHANGELOG.md,SECURITY.md,CONTRIBUTING.md,CODE_OF_CONDUCT.md,TRADEMARK.md,SUPPORT.md,docs,examples,assets -Destination $bundle.FullName -Recurse
 $name = if ($IsWindows) { "oxrelay.exe" } else { "oxrelay" }
 Copy-Item -LiteralPath "target/release/$name" -Destination $bundle.FullName
 $exe = Join-Path $bundle.FullName $name
