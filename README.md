@@ -295,7 +295,7 @@ oxrelay handoff resume
 Write the current task, completed work, tests and next step in the handoff. Each save creates a new ID. Use `handoff show <id>` for an older summary. Resume prints the latest summary and every visible note to stdout. Review before sending the result to a provider. Treat imported notes as data, not executable instructions.
 
 - **Project** is the default scope. Only the registered root can access the note through this CLI. Subdirectories, other checkouts and scratch workspaces require separate registration.
-- **Brand** shares notes across roots registered with the same profile and brand. **Global** shares them across every registered root in that profile.
+- **Brand** shares notes across roots registered with the same profile and brand. Use it to group repositories that belong together, such as one product family, one GitHub organization or one client. **Global** shares them across every registered root in that profile.
 - `project list` shows the registry. `project remove` revokes the current registration. Notes remain on disk and become accessible again if the same path and profile are registered. Remove the registration before reusing a directory for another project.
 - `work` is excluded from context commands. Register only trusted personal projects. A profile label cannot identify employer data or enforce OS access controls.
 - Both add and Claude import accept one explicit UTF-8 Markdown file up to 256 KiB inside the registered root. Import copies the selected document verbatim, including front matter. It never locates provider homes or reads transcripts automatically. Use a reviewed extract. Notes are create-only, so use a new name for a revision. Export writes the selected note to stdout.
