@@ -19,6 +19,19 @@ jobs:
       - name: Test the offline demo
         shell: pwsh
         run: ./examples/demo.ps1
+      - name: Test the installer against a published release
+        shell: pwsh
+        env:
+          OXRELAY_VERSION: 2.0.0-rc.2
+          OXRELAY_INSTALL_DIR: ${{ runner.temp }}/oxrelay-install
+        run: |
+          if ($IsWindows) {
+            powershell -NoProfile -Command "Get-Content -Raw install.ps1 | Invoke-Expression"
+          } else {
+            sh install.sh
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ((& "$env:OXRELAY_INSTALL_DIR/oxrelay" --version) -ne "oxrelay 2.0.0-rc.2") { throw "Installer check failed" }
       - name: Package native CLI
         shell: pwsh
         run: ./scripts/package.ps1
