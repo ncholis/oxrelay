@@ -469,6 +469,7 @@ mod dashboard;
 mod init;
 mod launcher;
 mod providers;
+mod recover;
 mod repo;
 mod server;
 mod stack;

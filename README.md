@@ -302,9 +302,25 @@ Write the current task, completed work, tests and next step in the handoff. Each
 - **Brand** shares notes across roots registered with the same profile and brand. Use it to group repositories that belong together, such as one product family, one GitHub organization or one client. **Global** shares them across every registered root in that profile.
 - `project list` shows the registry. `project remove` revokes the current registration. Notes remain on disk and become accessible again if the same path and profile are registered. Remove the registration before reusing a directory for another project.
 - `work` is excluded from context commands. Register only trusted personal projects. A profile label cannot identify employer data or enforce OS access controls.
-- Both add and Claude import accept one explicit UTF-8 Markdown file up to 256 KiB inside the registered root. Import copies the selected document verbatim, including front matter. It never locates provider homes or reads transcripts automatically. Use a reviewed extract. Notes are create-only, so use a new name for a revision. Export writes the selected note to stdout.
+- Both add and Claude import accept one explicit UTF-8 Markdown file up to 256 KiB inside the registered root. Import copies the selected document verbatim, including front matter. It never locates provider homes or reads transcripts automatically. Only `handoff recover` reads a session log, when you run it. Use a reviewed extract. Notes are create-only, so use a new name for a revision. Export writes the selected note to stdout.
 - Writes preview the full document and ask before saving. Use `--dry-run` for preview only or `--yes` in trusted scripts. Previews are visible in terminal logs. The credential checks are heuristic and can miss secrets or flag harmless text. Audit checks stored, visible documents without printing their bodies.
 - The registry lives under `~/.oxrelay/registry`. Plain-text notes default to `~/.oxrelay/context`. See [optional personal Markdown storage](#optional-personal-markdown-storage) for a separate directory. Use the same `--home` for every command in a simulation. Skill rollback does not apply to notes.
+
+### Recover after Claude reaches its limit
+
+If Claude Code stops before you saved a handoff, its session log is still on disk. Run this in the same project, or ask Codex to run it.
+
+```sh
+oxrelay handoff recover --dry-run
+oxrelay handoff recover
+```
+
+The command reads the most recent Claude Code session of this exact project root, in the project's profile home or the default `~/.claude`. It shows your last requests, the last replies and the uncommitted files, then asks before saving them as a handoff. It uses no Claude tokens and sends nothing itself. Other recent sessions are listed, select one with `--session ID`.
+
+- The result contains excerpts, not a summary. A handoff written before the limit is better.
+- If an assistant runs the command, its provider receives the preview. Lines that look like credentials are withheld first, but that check can miss secrets. Do not use it after a conversation with confidential data.
+- Only the last 16 MB of a log are read. Tool output, subagents and entries from other folders are left out.
+- Sessions started in a subfolder or another worktree are not found. Codex sessions are not supported yet. The Claude Code log format is internal and can change.
 
 ## Profiles
 
