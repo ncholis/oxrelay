@@ -1,4 +1,5 @@
 use super::{Flags, Home, PathBuf, Result, Subcommand, ensure};
+use anyhow::Context;
 use clap::Args;
 use oxrelay::context::{self, Scope, Store};
 
@@ -177,6 +178,14 @@ pub enum Handoff {
         #[command(flatten)]
         flags: Flags,
     },
+    /// Build a handoff from the end of a Claude Code session, for example after its limit ran out
+    Recover {
+        /// Use this session instead of the most recent one
+        #[arg(long)]
+        session: Option<String>,
+        #[command(flatten)]
+        flags: Flags,
+    },
     /// Append a reviewed project summary
     Create(Source),
     /// Print the latest summary or a specific ID
@@ -241,6 +250,23 @@ impl Handoff {
                 context::review(&text)?;
                 describe(&s.project);
                 println!("{text}");
+                if flags.approved()? {
+                    println!("Saved handoff {}", s.handoff(&text)?);
+                }
+            }
+            Self::Recover { session, flags } => {
+                let sessions = super::recover::sessions(home, &s.project, session.as_deref())?;
+                let (chosen, others) = sessions.split_first().context("no session")?;
+                let text = super::recover::note(chosen, &s.project.root);
+                context::review(&text)?;
+                describe(&s.project);
+                println!("{text}");
+                for (i, x) in others.iter().enumerate() {
+                    if i == 0 {
+                        println!("Other sessions, select one with --session ID");
+                    }
+                    println!("  {}  {} UTC  {}", x.id, x.last, x.title());
+                }
                 if flags.approved()? {
                     println!("Saved handoff {}", s.handoff(&text)?);
                 }
