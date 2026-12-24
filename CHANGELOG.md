@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- Show the age of the latest handoff and the commits made since then in `handoff resume`.
+- Ask assistants to offer a handoff after larger work. Run `doctor --fix` to update existing Desktop guides.
+
 ## 2.0.0-rc.2
 
 - Open the keyboard dashboard with a bare oxrelay command.

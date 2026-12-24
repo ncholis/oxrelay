@@ -267,7 +267,11 @@ impl Handoff {
                 } else if s.history()?.is_empty() {
                     "No handoff yet.\n".into()
                 } else {
-                    format!("# Latest handoff\n\n{}\n", s.show(None)?)
+                    format!(
+                        "# Latest handoff\n\n{}\n\n{}\n",
+                        s.freshness()?,
+                        s.show(None)?
+                    )
                 };
                 for scope in s.scopes() {
                     for id in s.ids(scope)? {

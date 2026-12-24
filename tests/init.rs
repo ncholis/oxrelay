@@ -126,6 +126,10 @@ fn desktop_and_mcp_are_private_and_roll_back_on_conflict() {
         fs::read_to_string(repo.join(".mcp.json")).unwrap(),
         "existing"
     );
+    for guide in ["AGENTS.override.md", "CLAUDE.local.md"] {
+        let text = fs::read_to_string(repo.join(guide)).unwrap();
+        assert!(text.contains("offer once to save a handoff"));
+    }
     for path in [
         "AGENTS.override.md",
         "CLAUDE.local.md",
@@ -368,4 +372,50 @@ fn chat_onboarding_detects_and_enrolls_only_after_approval() {
         fs::read_to_string(h.join(".claude/CLAUDE.md")).unwrap(),
         "work"
     );
+}
+#[test]
+fn resume_reports_handoff_age_and_newer_commits() {
+    let t = sandbox();
+    let h = t.path();
+    cli(h, "init --project . --yes", true);
+    cli(h, "handoff capture --done first --next check --yes", true);
+    let out = cli(h, "handoff resume", true);
+    assert!(out.contains("Saved less than a day ago.") && !out.contains("commit"));
+
+    let git = |args: &[&str], date: &str| {
+        let status = Command::new("git")
+            .current_dir(h.join("demo"))
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+            .args(args)
+            .env("GIT_COMMITTER_DATE", date)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    let commit = |name: &str, date: &str| {
+        fs::write(h.join("demo").join(name), name).unwrap();
+        git(&["add", name], date);
+        git(&["commit", "-q", "--no-verify", "-m", name], date);
+    };
+    let now = std::time::SystemTime::now();
+    let unix = |days: u64| {
+        let time = now - std::time::Duration::from_secs(days * 86_400);
+        let secs = time.duration_since(std::time::UNIX_EPOCH).unwrap();
+        format!("@{} +0000", secs.as_secs())
+    };
+    git(&["init", "-q"], &unix(0));
+    commit("before", &unix(5));
+    let snapshot = h.join(".ai-memory/projects/demo/handoffs/00000000000000000001.md");
+    fs::File::options()
+        .write(true)
+        .open(snapshot)
+        .unwrap()
+        .set_modified(now - std::time::Duration::from_secs(3 * 86_400 + 60))
+        .unwrap();
+    assert!(cli(h, "handoff resume", true).contains("Saved 3 days ago.\n"));
+    commit("after", &unix(1));
+    let out = cli(h, "handoff resume", true);
+    assert!(out.contains("Saved 3 days ago. 1 commit since then, verify it before relying on it."));
+    commit("later", &unix(0));
+    assert!(cli(h, "handoff resume", true).contains("2 commits since then"));
 }

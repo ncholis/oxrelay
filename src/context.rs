@@ -5,6 +5,8 @@ use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
+    process::Command,
+    time::UNIX_EPOCH,
 };
 
 const LIMIT: u64 = 256 * 1024;
@@ -489,6 +491,36 @@ impl Store {
             write_note(&snapshot, text)?;
         }
         Ok(id)
+    }
+    /// Say how old the latest handoff is and how many commits came after it.
+    // shortcut: age is the snapshot's modified time, store it in the note if copies reset it.
+    pub fn freshness(&self) -> Result<String> {
+        let id = self.history()?.pop().context("no handoff yet")?;
+        let saved = fs::metadata(self.handoffs().join(format!("{id}.md")))?.modified()?;
+        let mut out = match saved.elapsed().unwrap_or_default().as_secs() / 86_400 {
+            0 => "Saved less than a day ago.".to_string(),
+            1 => "Saved 1 day ago.".into(),
+            days => format!("Saved {days} days ago."),
+        };
+        let after = saved.duration_since(UNIX_EPOCH)?.as_secs() + 1;
+        // Outside Git, or before the first commit, only the age is known.
+        let commits = Command::new("git")
+            .current_dir(&self.project.root)
+            .args(["rev-list", "--count", &format!("--max-age={after}")])
+            .args(["HEAD", "--", "."])
+            .output()
+            .ok()
+            .filter(|git| git.status.success())
+            .and_then(|git| String::from_utf8(git.stdout).ok())
+            .and_then(|count| count.trim().parse::<u64>().ok())
+            .unwrap_or(0);
+        if commits > 0 {
+            let noun = if commits == 1 { "commit" } else { "commits" };
+            out.push_str(&format!(
+                " {commits} {noun} since then, verify it before relying on it."
+            ));
+        }
+        Ok(out)
     }
     pub fn show(&self, id: Option<String>) -> Result<String> {
         let id = match id {
