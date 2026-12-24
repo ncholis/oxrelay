@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Install without Rust using `install.ps1` on Windows or `install.sh` on macOS and Linux.
 - Shorten the README to a chat-first quick start and move the details to `docs/reference.md`.
 - List only the everyday commands in `oxrelay --help`. Every other command still works.
 - Build a handoff from the end of a Claude Code session with `handoff recover`, for example after its usage limit ran out.

@@ -20,17 +20,22 @@ Codex saves the dashboard colors and the reference `OX-RELAY-7291`. In a new ses
 
 ## Quick start
 
-**1. Install.** Download the archive for Windows, macOS or Linux from [Releases](https://github.com/oxcorp-id/oxrelay/releases), version 2.0.0-rc.2 or later. Extract it and put the `oxrelay` program in a folder on your PATH. You do not need Rust. If you already have it, `cargo install oxrelay --version 2.0.0-rc.2 --locked` works too.
-
-**2. Set up from chat.** Open a personal project that uses Git in Claude Code or Codex and paste this.
+Open a personal project that uses Git in Claude Code or Codex and paste this. You do not need Rust.
 
 ```text
-Set up oxrelay for this personal project. Run this and show me the plan:
-oxrelay init --project . --target both --preset lite --desktop --dry-run
-Wait for my approval, then run it again with --yes instead of --dry-run.
+Install oxrelay and set it up for this personal project. Ask me before each step.
+
+1. Install it.
+   Windows PowerShell: irm https://raw.githubusercontent.com/oxcorp-id/oxrelay/main/install.ps1 | iex
+   macOS or Linux: curl -fsSL https://raw.githubusercontent.com/oxcorp-id/oxrelay/main/install.sh | sh
+2. Show me the plan from: oxrelay init --project . --target both --preset lite --desktop --dry-run
+   If oxrelay is not found, use the full path the installer printed.
+3. After I approve the plan, run the same command with --yes instead of --dry-run.
 ```
 
-**3. Open a new session** in the same folder so the assistant reads its new instructions.
+Then restart the assistant and open a new session in the same folder, so it finds oxrelay and reads its new instructions.
+
+The installer downloads the newest release for Windows, Apple Silicon Macs or 64-bit Intel and AMD Linux. It checks the SHA-256 file published with the release and puts one program in `~/.local/bin`. On Windows it also adds that folder to your user PATH. Read [install.ps1](install.ps1) or [install.sh](install.sh) before running it, or download an archive from [Releases](https://github.com/oxcorp-id/oxrelay/releases) yourself. With Rust, `cargo install oxrelay --version 2.0.0-rc.2 --locked` works too.
 
 Setup lists every file before writing it. It does not copy accounts, passwords or chat history. Only use it for projects you own, not for your employer's code. Prefer a guided setup? Run `oxrelay` in a terminal.
 
