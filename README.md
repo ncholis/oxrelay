@@ -321,6 +321,23 @@ Register a named profile once with `oxrelay profile create personal`. Use `oxrel
 
 Set the provider's `CLAUDE_CONFIG_DIR` or `CODEX_HOME` separately to match the printed home. Verify discovery in the actual client. Provider versions, user-wide skills and repository settings can affect what loads. Profile registration leaves logins, provider settings, MCP servers, SSH and T3 Code unchanged.
 
+### Using a single account
+
+You can keep one account and stay in the default `~/.claude` and `~/.codex` homes. Registered projects, shared notes and handoffs work there too. A separate personal home only splits settings, skills and session history.
+
+oxrelay adds the rule that offers to enroll a new project to the personal homes only, because the default homes may belong to work. If yours are personal, finish `oxrelay init` first, then add this section to `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` yourself. Do not add it to a home managed for work.
+
+```md
+## oxrelay project enrollment
+
+- On the first request that involves real work in an open project, run `oxrelay project detect` at the project root, once per session. Skip it for quick questions. Do not scan other folders.
+- If the result is `registered`, follow the project's own guide and say nothing about enrollment.
+- If it is `unregistered`, ask once in chat whether this is a personal project the user wants to enroll. Show the exact root, the available brands and a no-brand option. Never infer ownership or brand from the folder name.
+- Skip work projects without asking. If the user declines or detection fails, do not register the folder or read shared notes.
+- When the user agrees, run `oxrelay project onboard --dry-run` at that root, adding `--brand` only for a brand the user confirmed. Show the plan. Run it with `--yes` instead of `--dry-run` only after the user approves that plan.
+- This rule never allows saving a handoff or other shared note without the user's approval.
+```
+
 ## Manage a skill
 
 Supply a trusted local directory containing a UTF-8 `SKILL.md` with YAML front matter. See [the example](examples/review-notes/SKILL.md). The required `name` determines the installed directory. Use 1–64 lowercase ASCII letters, digits and single hyphens. Include a nonempty `description`.
