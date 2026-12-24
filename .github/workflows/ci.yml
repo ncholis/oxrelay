@@ -35,7 +35,7 @@ jobs:
       - name: Package native CLI
         shell: pwsh
         run: ./scripts/package.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: oxrelay-${{ matrix.os }}
           path: |
