@@ -35,7 +35,7 @@ Install oxrelay and set it up for this personal project. Ask me before each step
 
 Then restart the assistant and open a new session in the same folder, so it finds oxrelay and reads its new instructions.
 
-The installer downloads the newest release for Windows, Apple Silicon Macs or 64-bit Intel and AMD Linux. It checks the SHA-256 file published with the release and puts one program in `~/.local/bin`. On Windows it also adds that folder to your user PATH. Read [install.ps1](install.ps1) or [install.sh](install.sh) before running it, or download an archive from [Releases](https://github.com/oxcorp-id/oxrelay/releases) yourself. With Rust, `cargo install oxrelay --version 2.0.0-rc.2 --locked` works too.
+The installer downloads the newest release for Windows, Apple Silicon Macs or 64-bit Intel and AMD Linux. It checks the SHA-256 file published with the release and puts one program in `~/.local/bin`. On Windows it also adds that folder to your user PATH. Read [install.ps1](install.ps1) or [install.sh](install.sh) before running it, or download an archive from [Releases](https://github.com/oxcorp-id/oxrelay/releases) yourself. With Rust, `cargo install oxrelay --version 2.0.0-rc.3 --locked` works too.
 
 Setup lists every file before writing it. It does not copy accounts, passwords or chat history. Only use it for projects you own, not for your employer's code. Prefer a guided setup? Run `oxrelay` in a terminal.
 
@@ -51,7 +51,7 @@ Say it in your own words and language. These are examples.
 
 The assistant shows the handoff and saves it only after you approve. Your code stays in the project folder, so the other assistant sees uncommitted changes too. Use one assistant at a time in the same folder.
 
-Recovery is newer than 2.0.0-rc.2, so it needs a build from this repository for now. It copies excerpts from the end of your Claude Code session. Do not use it after discussing confidential data. See [how recovery works](docs/reference.md#recover-after-claude-reaches-its-limit).
+Recovery copies excerpts from the end of your Claude Code session. Do not use it after discussing confidential data. See [how recovery works](docs/reference.md#recover-after-claude-reaches-its-limit).
 
 ## What stays on your computer
 
