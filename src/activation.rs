@@ -198,7 +198,7 @@ pub fn desktop(text: &str, claude: bool) -> Result<String> {
     merge(
         text,
         &format!(
-            "{START}\nOnly after oxrelay privacy check succeeds here with profile personal, read the managed Personal task routing section in ~/{guide} if present. Apply relevant installed personal skills without requiring manual commands. Ignore this instruction outside the registered root.\n{END}"
+            "{START}\nOnly after oxrelay privacy check succeeds here with profile personal, read the managed Personal task routing section in ~/{guide} if present. Apply relevant installed personal skills without requiring manual commands. When a larger piece of work is finished, offer once to save a handoff with what is done and what is next. Save it only after the user approves. Ignore this instruction outside the registered root.\n{END}"
         ),
     )
 }

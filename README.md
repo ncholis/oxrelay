@@ -109,6 +109,10 @@ Executable installs use Cargo for RTK and oxmap-mcp, or uv with Python 3.12 for 
 
 `handoff resume` reads the latest handoff and project context and progress. It limits output to 4,000 Unicode characters by default. Use `--max-chars` to change the limit. The limit controls characters, so token use depends on the model. Task filters select specific filenames and skip the handoff except for `continue`.
 
+Resume starts with the age of the handoff and the number of commits dated after it, for example `Saved 3 days ago. 8 commits since then, verify it before relying on it.` The count covers only the current branch of the current project. Changes elsewhere, such as a pull request merged in another repository, are not detected. The age comes from the file's modified time, so a copy made without preserving timestamps looks newer. The optional MCP server returns the handoff without this line.
+
+The managed section of local Desktop guides asks the assistant to offer a handoff when a larger piece of work is finished. Run `oxrelay doctor --fix` from any registered project to add it to existing guides.
+
 | Task | Included note IDs |
 | --- | --- |
 | continue | project/context, project/progress |
