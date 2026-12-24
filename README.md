@@ -2,7 +2,7 @@
 
 # oxrelay
 
-[![CI](https://img.shields.io/github/actions/workflow/status/ncholis/oxrelay/ci.yml?branch=main&style=flat&label=CI)](https://github.com/ncholis/oxrelay/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/oxcorp-id/oxrelay/ci.yml?branch=main&style=flat&label=CI)](https://github.com/oxcorp-id/oxrelay/actions/workflows/ci.yml)
 [![Rust 2024](https://img.shields.io/badge/rust-2024_edition-F74C00?style=flat)](https://doc.rust-lang.org/edition-guide/rust-2024/)
 [![License MIT](https://img.shields.io/badge/license-MIT-E3A008?style=flat)](LICENSE)
 
@@ -404,7 +404,7 @@ The integration tests use temporary directories. CI targets Windows, Linux and m
 
 ## Contributing
 
-Read the [contribution guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md). Thanks to everyone who [contributes to oxrelay](https://github.com/ncholis/oxrelay/graphs/contributors).
+Read the [contribution guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md). Thanks to everyone who [contributes to oxrelay](https://github.com/oxcorp-id/oxrelay/graphs/contributors).
 
 ## Support
 

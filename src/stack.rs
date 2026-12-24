@@ -63,7 +63,7 @@ pub const ITEMS: &[Item] = &[
     },
     Item {
         id: "oxmap-mcp",
-        source: "ncholis/oxmap-mcp@75c344bc003470737b70262e48ad698d6b6a6d3d",
+        source: "oxcorp-id/oxmap-mcp@75c344bc003470737b70262e48ad698d6b6a6d3d",
         trigger: "Focused symbol lookup if separately connected",
     },
     Item {
