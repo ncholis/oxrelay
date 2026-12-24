@@ -9,7 +9,8 @@ use std::{
 #[derive(Parser)]
 #[command(
     version,
-    about = "Manage local skills, project memory and handoffs for Claude Code and Codex"
+    about = "Continue work between Claude Code and Codex",
+    after_help = "More commands: stack, export, setup, run, tui, agent, mcp, registry, repo, memory, privacy, discover, profile, skill, history, rollback\nRun oxrelay <COMMAND> --help for details."
 )]
 struct Cli {
     /// Override the user directory for discovery, profiles and transaction history
@@ -24,8 +25,10 @@ enum Command {
     Dashboard,
     /// Discover, install or roll back recommended personal extensions
     #[command(subcommand)]
+    #[command(hide = true)]
     Stack(stack::Command),
     /// Export portable selections without notes, paths or credentials
+    #[command(hide = true)]
     Export {
         #[arg(long, required = true)]
         setup: bool,
@@ -33,6 +36,7 @@ enum Command {
         output: PathBuf,
     },
     /// Prepare a personal profile without copying accounts or work settings
+    #[command(hide = true)]
     Setup {
         #[arg(long)]
         profile: Option<String>,
@@ -43,6 +47,7 @@ enum Command {
         flags: Flags,
     },
     /// Launch one CLI in a registered personal project
+    #[command(hide = true)]
     Run {
         #[arg(long)]
         profile: String,
@@ -55,43 +60,53 @@ enum Command {
         args: Vec<std::ffi::OsString>,
     },
     /// Browse a profile and install reviewed registry entries
+    #[command(hide = true)]
     Tui {
         #[arg(long)]
         profile: String,
     },
     /// Manage portable agent roles for Claude Code and Codex
     #[command(subcommand)]
+    #[command(hide = true)]
     Agent(providers::Agent),
     /// Inventory servers and expose reviewed context over stdio
     #[command(subcommand)]
+    #[command(hide = true)]
     Mcp(providers::Mcp),
     /// Store reviewed snapshots for offline installation
     #[command(subcommand)]
+    #[command(hide = true)]
     Registry(Registry),
     /// Apply community templates and check a registered repository
     #[command(subcommand)]
+    #[command(hide = true)]
     Repo(repo::Repo),
     /// Register an exact project root for shared context
     #[command(subcommand)]
     Project(context_cli::Project),
     /// Manage reviewed Markdown notes for the current project
     #[command(subcommand)]
+    #[command(hide = true)]
     Memory(context_cli::Memory),
     /// Record or resume work in the current project
     #[command(subcommand)]
     Handoff(context_cli::Handoff),
     /// Check project eligibility and audit stored context
     #[command(subcommand)]
+    #[command(hide = true)]
     Privacy(context_cli::Privacy),
     /// Set up personal memory interactively or preview explicit projects
     Init(init::Options),
     /// Discover existing provider roots without changing them
+    #[command(hide = true)]
     Discover,
     /// Register or list provider home directories
     #[command(subcommand)]
+    #[command(hide = true)]
     Profile(Profile),
     /// Install skills from a folder, a profile registry or public GitHub
     #[command(subcommand)]
+    #[command(hide = true)]
     Skill(Skill),
     /// Report conflicting copies, malformed skills and links
     Doctor {
@@ -104,11 +119,13 @@ enum Command {
         profile: Option<String>,
     },
     /// List recorded transactions, newest first
+    #[command(hide = true)]
     History {
         #[arg(long)]
         project: bool,
     },
     /// Restore a transaction by the ID printed on success
+    #[command(hide = true)]
     Rollback {
         id: String,
         #[arg(long)]
@@ -469,6 +486,7 @@ mod dashboard;
 mod init;
 mod launcher;
 mod providers;
+mod recover;
 mod repo;
 mod server;
 mod stack;
@@ -550,4 +568,19 @@ fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    #[test]
+    fn help_names_every_hidden_command() {
+        let command = super::Cli::command();
+        let more = command.get_after_help().unwrap().to_string();
+        let listed: Vec<_> = more.split([' ', ',', '\n']).collect();
+        for hidden in command.get_subcommands().filter(|c| c.is_hide_set()) {
+            assert!(listed.contains(&hidden.get_name()), "{}", hidden.get_name());
+        }
+    }
 }

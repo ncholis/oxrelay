@@ -198,7 +198,7 @@ pub fn desktop(text: &str, claude: bool) -> Result<String> {
     merge(
         text,
         &format!(
-            "{START}\nOnly after oxrelay privacy check succeeds here with profile personal, read the managed Personal task routing section in ~/{guide} if present. Apply relevant installed personal skills without requiring manual commands. When a larger piece of work is finished, offer once to save a handoff with what is done and what is next. Save it only after the user approves. Ignore this instruction outside the registered root.\n{END}"
+            "{START}\nOnly after oxrelay privacy check succeeds here with profile personal, read the managed Personal task routing section in ~/{guide} if present. Apply relevant installed personal skills without requiring manual commands. When a larger piece of work is finished, offer once to save a handoff with what is done and what is next. Save it only after the user approves. If the user says Claude reached its limit before saving, run oxrelay handoff recover --dry-run, show the result and run it again with --yes only after approval. Ignore this instruction outside the registered root.\n{END}"
         ),
     )
 }
